@@ -1,0 +1,1679 @@
+{
+  "normalizeArabic": {
+    "plain": "بسم الله",
+    "tashkeel": "بسم الله الرحمن الرحيم",
+    "alefForms": "احمد اسلام ابراهيم امن",
+    "yaForms": "علي مصطفي",
+    "taMarbuta": "رحمه",
+    "hamzaCarriers": "ممن امن",
+    "alefWasla": "الله",
+    "tatweel": "كفوا",
+    "punctuation": "قل هو الله احد ۝",
+    "nbsp": "قل هو",
+    "empty": "",
+    "onlyDiacritics": ""
+  },
+  "phonemicNormalize": {
+    "plain": "بسم الله",
+    "tashkeel": "بسم الله الرهمان الرهيم",
+    "alefForms": "اهمد اسلام ابراهيم امن",
+    "yaForms": "علي مستفي",
+    "taMarbuta": "رهمه",
+    "hamzaCarriers": "ممن امن",
+    "alefWasla": "الله",
+    "tatweel": "كفوا",
+    "punctuation": "كل هو الله اهد ۝",
+    "nbsp": "كل هو",
+    "empty": "",
+    "onlyDiacritics": ""
+  },
+  "phonemicEmphatics": [
+    [
+      "صمصمد",
+      "سمسمد"
+    ],
+    [
+      "ض是这样",
+      "د"
+    ],
+    [
+      "طع",
+      "تع"
+    ],
+    [
+      "ظل",
+      "زل"
+    ],
+    [
+      "ثلث",
+      "سلس"
+    ],
+    [
+      "ذنب",
+      "زنب"
+    ],
+    [
+      "قلوب",
+      "كلوب"
+    ],
+    [
+      "حُبّ",
+      "هب"
+    ],
+    [
+      "خوف",
+      "هوف"
+    ],
+    [
+      "غيب",
+      "عيب"
+    ]
+  ],
+  "compareTexts": [
+    {
+      "spoken": "قُلْ هُوَ ٱللَّهُ أَحَدٌ",
+      "correct": "قُلْ هُوَ ٱللَّهُ أَحَدٌ",
+      "value": 1
+    },
+    {
+      "spoken": "قُلْ هُوَ ٱللَّهُ أَحَدٌ",
+      "correct": "قل هو الله احد",
+      "value": 1
+    },
+    {
+      "spoken": "",
+      "correct": "قُلْ هُوَ ٱللَّهُ أَحَدٌ",
+      "value": 0
+    },
+    {
+      "spoken": "قُلْ هُوَ ٱللَّهُ أَحَدٌ",
+      "correct": "",
+      "value": 0
+    },
+    {
+      "spoken": "قل",
+      "correct": "قُلْ هُوَ ٱللَّهُ أَحَدٌ",
+      "value": 0.25
+    }
+  ],
+  "diffWords": [
+    {
+      "spoken": "قُلْ هُوَ ٱللَّهُ أَحَدٌ",
+      "correct": "قُلْ هُوَ ٱللَّهُ أَحَدٌ",
+      "value": [
+        {
+          "word": "قُلْ",
+          "status": "correct"
+        },
+        {
+          "word": "هُوَ",
+          "status": "correct"
+        },
+        {
+          "word": "ٱللَّهُ",
+          "status": "correct"
+        },
+        {
+          "word": "أَحَدٌ",
+          "status": "correct"
+        }
+      ]
+    },
+    {
+      "spoken": "قل هو الله احد",
+      "correct": "قُلْ هُوَ ٱللَّهُ أَحَدٌ",
+      "value": [
+        {
+          "word": "قُلْ",
+          "status": "correct"
+        },
+        {
+          "word": "هُوَ",
+          "status": "correct"
+        },
+        {
+          "word": "ٱللَّهُ",
+          "status": "correct"
+        },
+        {
+          "word": "أَحَدٌ",
+          "status": "correct"
+        }
+      ]
+    },
+    {
+      "spoken": "",
+      "correct": "قُلْ هُوَ ٱللَّهُ أَحَدٌ",
+      "value": [
+        {
+          "word": "قُلْ",
+          "status": "missed"
+        },
+        {
+          "word": "هُوَ",
+          "status": "missed"
+        },
+        {
+          "word": "ٱللَّهُ",
+          "status": "missed"
+        },
+        {
+          "word": "أَحَدٌ",
+          "status": "missed"
+        }
+      ]
+    }
+  ],
+  "verseLockedAlign": {
+    "exact": {
+      "statuses": [
+        "correct",
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "alignedSpokenNorm": [
+        "كل",
+        "هو",
+        "الله",
+        "اهد"
+      ],
+      "confidences": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "noDiacriticsSpoken": {
+      "statuses": [
+        "correct",
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "alignedSpokenNorm": [
+        "كل",
+        "هو",
+        "الله",
+        "اهد"
+      ],
+      "confidences": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "emptySpoken": {
+      "statuses": [
+        "current",
+        "default",
+        "default",
+        "default"
+      ],
+      "alignedSpokenNorm": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "confidences": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "partialFirstWord": {
+      "statuses": [
+        "correct",
+        "current",
+        "default",
+        "default"
+      ],
+      "alignedSpokenNorm": [
+        "كل",
+        null,
+        null,
+        null
+      ],
+      "confidences": [
+        1,
+        0,
+        0,
+        0
+      ]
+    },
+    "midWordPrefix": {
+      "statuses": [
+        "correct",
+        "correct",
+        "correct",
+        "current"
+      ],
+      "alignedSpokenNorm": [
+        "كل",
+        "هو",
+        "الل",
+        null
+      ],
+      "confidences": [
+        1,
+        1,
+        0.85,
+        0
+      ]
+    },
+    "totallyWrong": {
+      "statuses": [
+        "current",
+        "default",
+        "default",
+        "default"
+      ],
+      "alignedSpokenNorm": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "confidences": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "unrelatedArabic": {
+      "statuses": [
+        "default",
+        "missed",
+        "correct",
+        "current"
+      ],
+      "alignedSpokenNorm": [
+        null,
+        "سبهان",
+        "الله",
+        null
+      ],
+      "confidences": [
+        0,
+        0.19999999999999996,
+        1,
+        0
+      ]
+    },
+    "emitWeakFalse": {
+      "statuses": [
+        "correct",
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "alignedSpokenNorm": [
+        "كل",
+        "هو",
+        "الله",
+        "اهد"
+      ],
+      "confidences": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "emitWeakTrue": {
+      "statuses": [
+        "correct",
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "alignedSpokenNorm": [
+        "كل",
+        "هو",
+        "الله",
+        "اهد"
+      ],
+      "confidences": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "teacherPair": {
+      "statuses": [
+        "correct",
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "alignedSpokenNorm": [
+        "كل",
+        "هو",
+        "الله",
+        "اهد"
+      ],
+      "confidences": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    "supersetSpoken": {
+      "statuses": [
+        "correct",
+        "correct",
+        "correct",
+        "correct"
+      ],
+      "alignedSpokenNorm": [
+        "كل",
+        "هو",
+        "الله",
+        "اهد"
+      ],
+      "confidences": [
+        1,
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  "alignSurah": {
+    "emptySpoken": {
+      "verseStatuses": [
+        [
+          "current",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default",
+          "default"
+        ]
+      ],
+      "alignedSpokenNorm": [
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "confidences": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "currentVerseIdx": 0,
+      "currentWordIdx": 0
+    },
+    "exactAllAyat": {
+      "verseStatuses": [
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct",
+          "current"
+        ]
+      ],
+      "alignedSpokenNorm": [
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "كل",
+          "هو",
+          "الله",
+          "اهد"
+        ],
+        [
+          "الله",
+          "السمد"
+        ],
+        [
+          "لم",
+          "يلد",
+          "ولم",
+          "يولد"
+        ],
+        [
+          "ولم",
+          "يكن",
+          "لهۥ",
+          "كفوا",
+          "اهد"
+        ]
+      ],
+      "confidences": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      ],
+      "currentVerseIdx": 4,
+      "currentWordIdx": 4
+    },
+    "noDiacritics": {
+      "verseStatuses": [
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct",
+          "current"
+        ]
+      ],
+      "alignedSpokenNorm": [
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "كل",
+          "هو",
+          "الله",
+          "اهد"
+        ],
+        [
+          "الله",
+          "السمد"
+        ],
+        [
+          "لم",
+          "يلد",
+          "ولم",
+          "يولد"
+        ],
+        [
+          "ولم",
+          "يكن",
+          "لهۥ",
+          "كفوا",
+          "اهد"
+        ]
+      ],
+      "confidences": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      ],
+      "currentVerseIdx": 4,
+      "currentWordIdx": 4
+    },
+    "onlyFirstAyah": {
+      "verseStatuses": [
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "current"
+        ],
+        [
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default",
+          "default"
+        ]
+      ],
+      "alignedSpokenNorm": [
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "كل",
+          "هو",
+          "الله",
+          "اهد"
+        ],
+        [
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "confidences": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "currentVerseIdx": 1,
+      "currentWordIdx": 3
+    },
+    "stopsMidAyah2": {
+      "verseStatuses": [
+        [
+          "missed",
+          "current",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default",
+          "default"
+        ]
+      ],
+      "alignedSpokenNorm": [
+        [
+          "كل",
+          "هو",
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "confidences": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "currentVerseIdx": 0,
+      "currentWordIdx": 1
+    },
+    "oneWordOnly": {
+      "verseStatuses": [
+        [
+          "current",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default",
+          "default"
+        ]
+      ],
+      "alignedSpokenNorm": [
+        [
+          "كل",
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "confidences": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "currentVerseIdx": 0,
+      "currentWordIdx": 0
+    },
+    "includesBismillah": {
+      "verseStatuses": [
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct",
+          "current"
+        ]
+      ],
+      "alignedSpokenNorm": [
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "كل",
+          "هو",
+          "الله",
+          "اهد"
+        ],
+        [
+          "الله",
+          "السمد"
+        ],
+        [
+          "لم",
+          "يلد",
+          "ولم",
+          "يولد"
+        ],
+        [
+          "ولم",
+          "يكن",
+          "لهۥ",
+          "كفوا",
+          "اهد"
+        ]
+      ],
+      "confidences": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      ],
+      "currentVerseIdx": 4,
+      "currentWordIdx": 4
+    },
+    "crossedAyahBoundary": {
+      "verseStatuses": [
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "correct",
+          "correct",
+          "missed",
+          "missed"
+        ],
+        [
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "current",
+          "default"
+        ]
+      ],
+      "alignedSpokenNorm": [
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "كل",
+          "هو",
+          null,
+          null
+        ],
+        [
+          "الله",
+          "السمد"
+        ],
+        [
+          "لم",
+          "يلد",
+          "ولم",
+          "يولد"
+        ],
+        [
+          "ولم",
+          "يكن",
+          "له",
+          "كفوا",
+          null
+        ]
+      ],
+      "confidences": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          0.85,
+          1,
+          0
+        ]
+      ],
+      "currentVerseIdx": 4,
+      "currentWordIdx": 3
+    },
+    "teacherSlots": {
+      "verseStatuses": [
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "current"
+        ],
+        [
+          "default",
+          "correct"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default",
+          "default"
+        ]
+      ],
+      "alignedSpokenNorm": [
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "كل",
+          "هو",
+          "الله",
+          "اهد"
+        ],
+        [
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "confidences": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "currentVerseIdx": 1,
+      "currentWordIdx": 3
+    },
+    "teacherSlotsWithoutSurahId": {
+      "verseStatuses": [
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "current"
+        ],
+        [
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default",
+          "default"
+        ]
+      ],
+      "alignedSpokenNorm": [
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "كل",
+          "هو",
+          "الله",
+          "اهد"
+        ],
+        [
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "confidences": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "currentVerseIdx": 1,
+      "currentWordIdx": 3
+    },
+    "emitWeakFalse": {
+      "verseStatuses": [
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct"
+        ],
+        [
+          "missed",
+          "missed"
+        ],
+        [
+          "correct",
+          "current",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default",
+          "default"
+        ]
+      ],
+      "alignedSpokenNorm": [
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "كل",
+          "هو",
+          "الله",
+          "اهد"
+        ],
+        [
+          null,
+          null
+        ],
+        [
+          "لم",
+          "يلد",
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "confidences": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "currentVerseIdx": 3,
+      "currentWordIdx": 1
+    },
+    "teacherPairs": {
+      "verseStatuses": [
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "current"
+        ],
+        [
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "default",
+          "default",
+          "default",
+          "default",
+          "default"
+        ]
+      ],
+      "alignedSpokenNorm": [
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "كل",
+          "هو",
+          "الله",
+          "اهد"
+        ],
+        [
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "confidences": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "currentVerseIdx": 1,
+      "currentWordIdx": 3
+    },
+    "anNasFull": {
+      "verseStatuses": [
+        [
+          "default",
+          "default",
+          "default",
+          "default"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct",
+          "correct",
+          "correct",
+          "correct"
+        ],
+        [
+          "correct",
+          "correct",
+          "current"
+        ]
+      ],
+      "alignedSpokenNorm": [
+        [
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "كل",
+          "اعوز",
+          "برب",
+          "الناس"
+        ],
+        [
+          "ملك",
+          "الناس"
+        ],
+        [
+          "الاه",
+          "الناس"
+        ],
+        [
+          "من",
+          "شر",
+          "الوسواس",
+          "الهناس"
+        ],
+        [
+          "الزي",
+          "يوسوس",
+          "في",
+          "سدور",
+          "الناس"
+        ],
+        [
+          "من",
+          "الجنه",
+          "والناس"
+        ]
+      ],
+      "confidences": [
+        [
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        [
+          1,
+          1,
+          1
+        ]
+      ],
+      "currentVerseIdx": 6,
+      "currentWordIdx": 2
+    }
+  }
+}

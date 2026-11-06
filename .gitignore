@@ -1,0 +1,63 @@
+# --- Gradle ---
+.gradle/
+build/
+*/build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# The Gradle wrapper JAR is normally committed so other machines can build.
+# This project keeps it: a wrapper jar is a build artefact of the wrapper task,
+# not a secret.
+!gradle/wrapper/gradle-wrapper.jar
+
+# --- Android / machine-specific ---
+
+# Contains an absolute path to the Android SDK. Machine-specific, and it is the
+# single most common thing people leak by accident.
+local.properties
+
+# Signing material. NEVER commit these — a keystore plus its passwords is full
+# control over anything you publish under your name.
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+
+# Generated signing config output.
+app/release/
+
+# --- Build outputs ---
+# These are 20 MB each and reproducible with `gradlew :app:assembleDebug`.
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# The convenience copy the build script drops next to the project.
+itqan-debug.apk
+
+# --- IDE ---
+.idea/
+*.iml
+.kotlin/
+.kotlin
+
+# VS Code
+.vscode/
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Node (tools/goldengen only) ---
+node_modules/
+
+# --- Logs and temp ---
+*.log
+*.hprof
+
+# --- Speech runtime ---
+# sherpa-onnx ships no Maven artifact, so the publisher's prebuilt Android AAR is
+# committed under app/libs/. It is ~6.8 MB, not a build output, and the app
+# cannot compile without it. Do not ignore it.
+!app/libs/*.aar

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Compose owns all in-app theming. This is only the pre-Compose splash
+      window theme, so it just needs to avoid a white flash on cold start.
+      The ivory background matches ColorScheme.background in ItqanTheme.
+    -->
+    <style name="Theme.Itqan" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ivory</item>
+        <item name="android:statusBarColor">@color/ivory</item>
+        <item name="android:navigationBarColor">@color/ivory</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

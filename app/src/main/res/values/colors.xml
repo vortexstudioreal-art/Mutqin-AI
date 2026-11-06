@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Ink & Parchment: shared with the Compose palette in ui/theme/Color.kt. -->
+    <color name="ivory">#F7F4ED</color>
+    <color name="gold">#A9873F</color>
+    <color name="ink">#16222E</color>
+    <color name="primary_ink">#1F3B57</color>
+
+    <!-- Brand mark (ITQAN): deep indigo field behind the ivory eight-point seal. -->
+    <color name="ic_launcher_background">#16283C</color>
+</resources>

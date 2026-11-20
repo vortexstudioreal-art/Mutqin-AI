@@ -1,0 +1,370 @@
+package com.mutqin.ui
+
+import android.util.Log
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.WbTwilight
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.mutqin.data.StoreHolder
+import com.mutqin.data.halaqa.HalaqaDeepLink
+import com.mutqin.data.halaqa.HalaqaSync
+import com.mutqin.salah.SalahDeepLink
+import com.mutqin.speech.MutqinSpeechRecognizer
+import com.mutqin.ui.components.GlassNavItem
+import com.mutqin.ui.components.LiquidGlassNavBar
+import com.mutqin.ui.components.NavGlyph
+import com.mutqin.ui.screens.AboutScreen
+import com.mutqin.ui.screens.AccountScreen
+import com.mutqin.ui.screens.AppSettingsScreen
+import com.mutqin.ui.screens.DuasScreen
+import com.mutqin.ui.screens.FreshScreen
+import com.mutqin.ui.screens.HadithScreen
+import com.mutqin.ui.screens.HalaqaScreen
+import com.mutqin.ui.screens.HifzScreen
+import com.mutqin.ui.screens.HomeScreen
+import com.mutqin.ui.screens.MemorizeScreen
+import com.mutqin.ui.screens.MoreScreen
+import com.mutqin.ui.screens.OnboardingScreen
+import com.mutqin.ui.screens.ProfileScreen
+import com.mutqin.ui.screens.QuranHubScreen
+import com.mutqin.ui.screens.QuranReadScreen
+import com.mutqin.ui.screens.QuranSettingsScreen
+import com.mutqin.ui.screens.ReciteScreen
+import com.mutqin.ui.screens.RevisionScreen
+import com.mutqin.ui.screens.RevisionSurahListScreen
+import com.mutqin.ui.screens.SalahScreen
+import com.mutqin.ui.screens.SpeechEngineScreen
+import com.mutqin.ui.screens.TasbihScreen
+
+/**
+ * Bottom navigation: Home · Quran · Halaqa · Salah · More.
+ *
+ * Five items. Halaqa sits next to Quran because it is the same activity done
+ * with other people; Home, Quran and Salah are the daily verbs, Halaqa is the
+ * weekly one, and More stays a drawer rather than a sixth daily destination.
+ */
+enum class Destination(
+    val route: String,
+    val label: String,
+    val arabicLabel: String,
+    val icon: ImageVector,
+) {
+    HOME("/", "Home", "الرئيسية", Icons.Filled.Home),
+    QURAN("/quran", "Quran", "القرآن", Icons.AutoMirrored.Filled.MenuBook),
+    HALAQAH("/halaqa", "Halaqa", "الحلقة", Icons.Filled.Groups),
+    SALAH("/salah", "Salah", "الصلاة", Icons.Filled.WbTwilight),
+    MORE("/more", "More", "المزيد", Icons.Filled.MoreHoriz),
+}
+
+/**
+ * Routes that own the whole screen.
+ *
+ * A learner mid-recall or mid-revision should not be one stray tap from a tab
+ * bar, and the Quran modes were asked for full-screen. Detail screens keep the
+ * bar: they are browsing, not practising.
+ */
+private fun isImmersive(route: String?): Boolean {
+    if (route == null) return false
+    return route == "/quran/recite" ||
+        route == "/quran/memorize" ||
+        route == "/quran/revision" ||
+        route.startsWith("/quran/read/") ||
+        route.startsWith("/quran/goal/") ||
+        route == "/revision" ||
+        route.startsWith("/revision/read/") ||
+        route.startsWith("/revision/surah/") ||
+        route.startsWith("/fresh/") ||
+        route == "/hifz" ||
+        route.startsWith("/hifz/")
+}
+
+@Composable
+fun MutqinApp() {
+    val context = LocalContext.current
+    val store = remember { StoreHolder.state(context) }
+
+    // The model is ~99 MB of ONNX and used to load on the first mic tap. Start
+    // it while the learner is on Home instead, so the tap only opens the mic.
+    LaunchedEffect(Unit) {
+        MutqinSpeechRecognizer.warmUp(context)
+        // Lesson credits are queued on-device. Push anything that did not make
+        // it last time as soon as the app has a session and a connection.
+        HalaqaSync.flush(context)
+    }
+
+    // Onboarding is a gate, not a route. It sits outside the navigation graph on
+    // the first run because none of the graph's screens mean anything before the
+    // three answers exist — the plan's starting surah, the daily target and the
+    // memorisation flow all come from them.
+    if (!store.onboarded) {
+        OnboardingScreen(
+            onFinish = { name, profile ->
+                store.changeUsername(name)
+                store.finishOnboarding(profile)
+            },
+        )
+        return
+    }
+
+    val navController = rememberNavController()
+
+    // A join link is a destination, not a dialog hidden behind whichever tab
+    // happened to be open. Navigate once; HalaqaScreen consumes the code and
+    // keeps it across sign-in.
+    val pendingJoin = HalaqaDeepLink.pendingCode
+    LaunchedEffect(pendingJoin) {
+        if (pendingJoin != null) {
+            navController.navigate(Destination.HALAQAH.route) {
+                popUpTo(Destination.HALAQAH.route) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
+
+    // A tapped Salah reminder is a destination too, and it has to win over
+    // whichever tab the app was left on — the learner tapped because they want
+    // the timetable, not yesterday's screen.
+    val pendingSalah = SalahDeepLink.pending
+    LaunchedEffect(pendingSalah) {
+        if (pendingSalah) {
+            navController.navigate(Destination.SALAH.route) {
+                popUpTo(Destination.SALAH.route) { inclusive = false }
+                launchSingleTop = true
+            }
+            SalahDeepLink.consume()
+        }
+    }
+
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = navBackStackEntry?.destination
+
+    val items = Destination.entries.map {
+        GlassNavItem(
+            label = it.label,
+            icon = it.icon,
+            // The Quran is the tab the app is for; it gets the drawn book.
+            glyph = if (it == Destination.QURAN) NavGlyph.REHAL else NavGlyph.PLAIN,
+        )
+    }
+
+    // Selection matches by route PREFIX, not `hierarchy`.
+    //
+    // `/hifz/surah/{surahId}` is registered as a sibling of `/hifz`, not a child of
+    // it, so `hierarchy` never contains `/hifz` while a surah is open and the bar
+    // fell back to highlighting Home — reported as "the nav shows home" on the
+    // recite screen.
+    val currentRoute = currentDestination?.route
+
+    fun tabFor(route: String?): Destination? {
+        if (route == null) return null
+        if (route == "/revision" || route.startsWith("/revision/")) return Destination.QURAN
+        if (route.startsWith("/fresh/")) return Destination.QURAN
+        if (route == "/hifz" || route.startsWith("/hifz/")) return Destination.QURAN
+        return Destination.entries.firstOrNull { destination ->
+            route == destination.route || route.startsWith("${destination.route}/")
+        }
+    }
+
+    val selectedIndex = (tabFor(currentRoute) ?: Destination.HOME).ordinal
+    val immersive = isImmersive(currentRoute)
+
+    Scaffold(
+        bottomBar = {
+            if (!immersive) {
+                LiquidGlassNavBar(
+                    items = items,
+                    selectedIndex = selectedIndex,
+                    onSelect = { index ->
+                        val destination = Destination.entries[index]
+                        // Every tab tap lands on that tab's ROOT, never wherever it was
+                        // last left. Restoring the stack meant tapping Home from Quran
+                        // put you back inside a surah you had opened earlier, which reads
+                        // as "Home is broken" rather than "state was preserved".
+                        navController.navigate(destination.route) {
+                            popUpTo(destination.route) { inclusive = false }
+                            launchSingleTop = true
+                        }
+                    },
+                )
+            }
+        },
+    ) { innerPadding ->
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            NavHost(navController = navController, startDestination = Destination.HOME.route) {
+                composable(Destination.HOME.route) {
+                    HomeScreen(
+                        onNavigate = { route ->
+                            // Any route not registered makes Navigation throw on the
+                            // click, which kills the process. The guard degrades a
+                            // future typo to a no-op instead of a crash.
+                            try {
+                                navController.navigate(route)
+                            } catch (e: IllegalArgumentException) {
+                                Log.w("MutqinNav", "no destination registered for $route", e)
+                            }
+                        },
+                    )
+                }
+
+                composable(Destination.QURAN.route) {
+                    QuranHubScreen(
+                        onOpenRecite = { navController.navigate("/quran/recite") },
+                        onOpenMemorize = { navController.navigate("/quran/memorize") },
+                        onOpenRevision = { navController.navigate("/quran/revision") },
+                        onOpenGoal = { goalId -> navController.navigate("/quran/goal/$goalId") },
+                    )
+                }
+
+                composable("/quran/goal/{goalId}") { entry ->
+                    val goalId = entry.arguments?.getString("goalId")
+                    val goal = goalId?.let { store.goalById(it) }
+                    val first = goal?.ayat()?.firstOrNull()
+                    QuranReadScreen(
+                        surahId = first?.first ?: 1,
+                        goalId = goalId,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable("/quran/recite") {
+                    ReciteScreen(
+                        onOpenSurah = { surahId -> navController.navigate("/quran/read/$surahId") },
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable("/quran/memorize") {
+                    MemorizeScreen(
+                        onStartSurah = { surahId -> navController.navigate("/hifz/surah/$surahId") },
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable("/quran/revision") {
+                    RevisionSurahListScreen(
+                        onOpenSurah = { surahId -> navController.navigate("/revision/read/$surahId") },
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable("/quran/read/{surahId}") { entry ->
+                    QuranReadScreen(
+                        surahId = entry.arguments?.getString("surahId")?.toIntOrNull() ?: 1,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+
+                // Home's "Continue" opens the flow for one surah; the bare route
+                // opens wherever the learner's goal says to start.
+                composable("/hifz/surah/{surahId}") { entry ->
+                    HifzScreen(
+                        initialSurahId = entry.arguments?.getString("surahId")?.toIntOrNull(),
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable("/hifz") {
+                    HifzScreen(initialSurahId = null, onBack = { navController.popBackStack() })
+                }
+                composable("/revision") {
+                    RevisionSurahListScreen(
+                        onOpenSurah = { surahId -> navController.navigate("/revision/read/$surahId") },
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                composable("/revision/read/{surahId}") { entry ->
+                    RevisionScreen(
+                        surahId = entry.arguments?.getString("surahId")?.toIntOrNull() ?: 1,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+
+                // "Keep it fresh" on Home. A separate screen from the graded
+                // revision reader on purpose: this one is the sixty-second
+                // retrieval pass, not a sitting with the mic.
+                composable("/fresh/{surahId}") { entry ->
+                    FreshScreen(
+                        surahId = entry.arguments?.getString("surahId")?.toIntOrNull() ?: 1,
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+                // Back-compatible alias: the revision list and older links use
+                // `/revision/surah/{id}` for what is really the memorise flow.
+                composable("/revision/surah/{surahId}") { entry ->
+                    HifzScreen(
+                        initialSurahId = entry.arguments?.getString("surahId")?.toIntOrNull(),
+                        onBack = { navController.popBackStack() },
+                    )
+                }
+
+                composable(Destination.HALAQAH.route) {
+                    HalaqaScreen(onAccount = { navController.navigate("/account") })
+                }
+
+                composable(Destination.SALAH.route) { SalahScreen() }
+
+                composable(Destination.MORE.route) {
+                    MoreScreen(
+                        onSettings = { navController.navigate("/more/settings") },
+                        onQuranSettings = { navController.navigate("/more/quran-settings") },
+                        onHadith = { navController.navigate("/hadith") },
+                        onDuas = { navController.navigate("/more/duas") },
+                        onTasbih = { navController.navigate("/more/tasbih") },
+                        onProfile = { navController.navigate("/more/profile") },
+                        onAccount = { navController.navigate("/account") },
+                    )
+                }
+                composable("/account") {
+                    AccountScreen(onBack = { navController.popBackStack() })
+                }
+                composable("/more/settings") {
+                    AppSettingsScreen(
+                        onBack = { navController.popBackStack() },
+                        onSpeechEngine = { navController.navigate("/more/speech") },
+                        onAbout = { navController.navigate("/more/about") },
+                    )
+                }
+                composable("/more/quran-settings") {
+                    QuranSettingsScreen(onBack = { navController.popBackStack() })
+                }
+                composable("/more/speech") {
+                    SpeechEngineScreen(onBack = { navController.popBackStack() })
+                }
+                composable("/more/duas") {
+                    DuasScreen(onBack = { navController.popBackStack() })
+                }
+                composable("/more/tasbih") {
+                    TasbihScreen(onBack = { navController.popBackStack() })
+                }
+                composable("/more/about") {
+                    AboutScreen(onBack = { navController.popBackStack() })
+                }
+                composable("/more/profile") {
+                    ProfileScreen(onBack = { navController.popBackStack() })
+                }
+                composable("/hadith") { HadithScreen() }
+            }
+        }
+    }
+}

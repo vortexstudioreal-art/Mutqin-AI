@@ -55,7 +55,7 @@ function Esc([string]$s) {
 $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine("// GENERATED FILE - do not edit by hand.")
 [void]$sb.AppendLine("// Regenerate with tools/generate_quran_data.ps1 from the Tanzil Uthmani text.")
-[void]$sb.AppendLine("package com.itqan.core.quran")
+[void]$sb.AppendLine("package com.mutqin.core.quran")
 [void]$sb.AppendLine("")
 [void]$sb.AppendLine("internal object QuranData {")
 [void]$sb.AppendLine("")
@@ -123,7 +123,8 @@ for ($n = 1; $n -le 114; $n++) { [void]$sb.AppendLine("        s$n(),") }
 [void]$sb.AppendLine("    )")
 [void]$sb.AppendLine("}")
 
-$dest = "C:\Users\USER\Documents\project\itqan\core\src\main\kotlin\com\itqan\core\quran\QuranData.kt"
+$dest = Join-Path $PSScriptRoot "..\core\src\main\kotlin\com\mutqin\core\quran\QuranData.kt"
+$dest = [System.IO.Path]::GetFullPath($dest)
 [System.IO.File]::WriteAllText($dest, $sb.ToString(), (New-Object System.Text.UTF8Encoding($false)))
 
 "written: $((Get-Item $dest).Length) bytes"

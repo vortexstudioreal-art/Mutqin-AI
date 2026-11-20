@@ -1,4 +1,4 @@
-# Itqan — native Android
+# Mutqin — native Android
 #
 # Domain logic lives in :core, a plain JVM module. R8 must not strip it: the
 # Hifz plan and alignment code is reached through kotlinx.serialization and
@@ -8,15 +8,15 @@
 # kotlinx.serialization
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.**
--keepclassmembers class com.itqan.core.hifz.** {
+-keepclassmembers class com.mutqin.core.hifz.** {
     *** Companion;
 }
--keepclasseswithmembers class com.itqan.core.hifz.** {
+-keepclasseswithmembers class com.mutqin.core.hifz.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
 
 # Enum wire contract: HifzBlockId is persisted by lowercase name.
--keepclassmembers enum com.itqan.core.hifz.** {
+-keepclassmembers enum com.mutqin.core.hifz.** {
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }

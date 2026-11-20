@@ -32,8 +32,7 @@ app/release/
 *.ap_
 *.dex
 
-# The convenience copy the build script drops next to the project.
-itqan-debug.apk
+# The convenience copy lives in dist/ and is covered by *.apk above.
 
 # --- IDE ---
 .idea/
@@ -51,6 +50,15 @@ desktop.ini
 
 # --- Node (tools/goldengen only) ---
 node_modules/
+
+# --- Supabase CLI local state and secrets ---
+# `supabase link` writes the project ref under .temp/, and a local stack may
+# write keys to .env. Neither belongs in version control; config.toml does.
+supabase/.temp/
+supabase/.branches/
+supabase/.env
+supabase/.env.*
+!supabase/.env.example
 
 # --- Logs and temp ---
 *.log

@@ -16,13 +16,51 @@ a memorisation app that half-works is worth less than one that works completely.
 - [x] **Tajweed wired to the spoken script.** `RecitationSession.tajweedFor()`
       feeds `UstadhComposer`, which had been receiving `report = null` on every
       turn — so the teacher could never name a letter-level fault.
-- [ ] **Record practice sessions into the plan.** `summarizeHifzToday` and
-      `recordHifzSession` both exist and are tested, but nothing calls them when
-      a recitation finishes. The hub will therefore always show everything due.
-- [ ] **Bundled Quranic font.** The reference apps render circled ayah markers
-      (U+06DD) and calligraphic Bismillah because they bundle a face that has
-      them; Android's system Arabic font has neither. Needs a ~1MB download,
-      which the user has not yet approved.
+- [x] **Record practice sessions into the plan.** Both Deep Focus and Full Flow
+      call `recordPracticeRange` on a credited lesson, so the hub advances and
+      today's estimate recalibrates from measured pace.
+- [x] **Bundled Quranic font.** Amiri Quran is bundled (137 KB). U+06DD is in
+      its `cmap`, but Android's shaper does not enclose the adjacent digits, so
+      the ayah marker is drawn as inline content instead of relying on glyph
+      substitution.
+
+## Halaqa — backend applied, client wired, device pass pending
+
+- [x] **Schema, RLS and RPCs.** `supabase/migrations/0001_halaqa.sql`:
+      circles, per-circle teacher/member roles, expiring revocable invites,
+      shared sittings, ayah-level results without audio, teacher notes, and the
+      last-teacher guard.
+- [x] **Setup guide.** `supabase/README.md` covers applying the migrations,
+      auth, invite links, keys, the RPC contract and a two-account smoke test.
+- [x] **Applied to a real project.** Project `ncnavnebqrlrqfljmikf`, history
+      `0001` and `0002`. Applied through the `aws-0-eu-west-1` pooler because
+      the direct DB host does not resolve and `supabase link` is rejected.
+      Migrations live in `local.properties` (`MUTQIN_SUPABASE_URL`,
+      `MUTQIN_SUPABASE_ANON_KEY`) and are baked into `BuildConfig`; the APK
+      carries only the anon key.
+- [x] **Android auth and circles.** Sign-up/in with email confirmation handled
+      as success, session in private `SharedPreferences`, refresh, sign-out that
+      revokes the token, create and join by code or
+      `mutqin://halaqa/join?code=…`, circle list, next sitting and progress.
+- [x] **Result sync.** `HalaqaSync` queues `surah/ayah/score` on-device after a
+      credited lesson and retries when online, one target per circle (the newest
+      sitting whose portion covers the ayah). The lesson never waits for the
+      network, and audio is never sent.
+- [x] **Invite and role management UI.** Show/copy/share/revoke codes with uses
+      and expiry; promote and demote teachers with the last-teacher guard
+      surfaced.
+- [x] **Teacher ayah-level results and private notes.** `halaqah_results` reads
+      widen for teachers through RLS; the UI groups by sitting and lists each
+      ayah's best score. Notes can target the circle or one member.
+- [x] **Retake semantics.** `0002_record_recitation_best_attempt.sql` makes the
+      stored score the best attempt so a later weak retake cannot un-pass an
+      ayah, matching what `halaqah_progress` already claimed.
+- [ ] **Device pass.** Sign-up with confirmation email, create, join, a credited
+      lesson reaching the teacher, notes, invites, and the signed-out/offline
+      path. Blocked on a phone being attached; the code compiles and the live
+      REST contract passes.
+- [ ] **Realtime or push.** Not required for the first release; the client
+      refreshes on open and after writes.
 
 ## Unverified — needs a device
 
@@ -38,14 +76,31 @@ Still **not** verified, because it needs a human voice:
 - `ERROR_CLIENT` in particular has still never actually been observed happening,
   so its fix is reasoned, not proven.
 
+Also not verified on hardware (no device was attached for this pass):
+
+- **Home dashboard.** Icon-and-number stats on one line, committed-time
+  countdown, left-aligned greeting.
+- **Navigation bar spacing.** Icons, labels and the bar itself were given more
+  room; needs a thumb, not a layout preview.
+- **Mushaf.** The bundled 15-line Madinah grid, double gold frame, surah band,
+  Bismillah row and fitted type size; plus left/right swipe at page boundaries
+  moving to the next/previous surah.
+- **Ustadh voice.** Sanitised text should stop letter-by-letter spelling; the
+  stage/score/ayah variation needs listening to.
+- **AI latency and recognition.** Warm-up, lower VAD threshold and more threads
+  were measured only by inspection, not by reciting into a phone.
+- **Halaqa end to end.** Sign-up with the confirmation email, create, join, a
+  credited lesson reaching the teacher, notes, invites, and the signed-out and
+  offline paths.
+
 ## Known rough edges
 
 - The floating mic button overlaps the bottom-right ayah card's action row.
 - The default plan gives Sabaq "Al-Ikhlas 2–3" — a two-ayat slice for *new*
   memorisation. That comes from the ported web-app rules, so it may be faithful
   rather than wrong, but it reads oddly.
-- Practice sessions are never recorded into the plan, so the hub always shows
-  everything as due.
+- Practice sessions are now recorded, so the old "hub always shows everything
+  due" behaviour should be re-checked on a device rather than assumed fixed.
 - [ ] **Teacher note against a word.** While paused, the Ustadh (or a human
       teacher later) attaches a note to a specific word. Persisted with the
       session, so a correction outlives the recitation.

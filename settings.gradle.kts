@@ -20,7 +20,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "itqan"
+rootProject.name = "Mutqin"
 
 include(":app")
 

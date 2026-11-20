@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The Mutqin mark: an open book whose silhouette is also an M.
+
+    Two colours only. The navy cover carries the letterform — vertical outer
+    edges, and a deep valley where the pages meet — while the teal leaves say
+    "book" rather than "monogram". There is no wordmark, no name and no border:
+    launchers already draw a mask, and a border fights it.
+
+    Geometry is authored on a 108-unit grid, the adaptive-icon viewport, and
+    scaled by 0.75 about the centre so every corner stays inside the 66 dp safe
+    zone. The same numbers generate the legacy PNGs in tools/generate_launcher_icons.ps1.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.75"
+        android:scaleY="0.75">
+
+        <!-- The cover, and the M. -->
+        <path
+            android:fillColor="#12333F"
+            android:pathData="M20,79 L20,27 C32,26 43,37 54,53 C65,37 76,26 88,27 L88,79 C77,78 65,81 54,84 C43,81 31,78 20,79 Z" />
+
+        <!-- Left leaf. -->
+        <path
+            android:fillColor="#14B8A6"
+            android:pathData="M25,73 L25,35 C34,34 45,44 51,56 L51,77 C44,74 34,71 25,73 Z" />
+
+        <!-- Right leaf. -->
+        <path
+            android:fillColor="#14B8A6"
+            android:pathData="M83,73 L83,35 C74,34 63,44 57,56 L57,77 C64,74 74,71 83,73 Z" />
+    </group>
+</vector>

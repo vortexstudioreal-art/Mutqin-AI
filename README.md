@@ -1,12 +1,12 @@
-# Itqan — native Android
+# Mutqin — native Android
 
-Native Android rebuild of the Itqan web app (Quran, Hifz, Hadith & Salah).
+Native Android rebuild of the Mutqin web app (Quran, Hifz, Hadith & Salah).
 Kotlin + Jetpack Compose, targeting `minSdk 24`.
 
 ## Module layout
 
 ```
-itqan/
+Mutqin/
 ├── core/     pure JVM library — NO Android dependency
 ├── app/      Compose UI + platform adapters
 └── tools/goldengen/   regenerates the parity fixtures
@@ -94,7 +94,7 @@ These are intentional. Each one fixed a defect rather than reproducing it.
    The whitespace class is now built from explicit code points.
 
 6. **Lowercase wire ids.** `HifzBlockId` persists as `sabaq`/`sabqi`/`manzil`
-   to match the existing `itqan.hifz.daily-plan.v1` contract.
+   to match the existing `Mutqin.hifz.daily-plan.v1` contract.
    kotlinx.serialization would otherwise emit `SABAQ`, which the web app cannot
    read.
 
@@ -203,7 +203,7 @@ and regenerate the fixtures in the same change.
 
 ## Speech recognition — read this before trusting a grade
 
-Recognition is **Itqan AI**: Whisper Tiny fine-tuned by Tarteel AI on Quranic
+Recognition is **Mutqin AI**: Whisper Tiny fine-tuned by Tarteel AI on Quranic
 recitation, exported to the sherpa-onnx offline-Whisper layout, quantised to
 int8, and run entirely on the device.
 
@@ -234,7 +234,7 @@ sessions and diffing the output against the oracle text.
 
 Whisper is an *offline* decoder, so the app cuts the microphone into utterances
 (~0.7 s of silence after speech, hard cap 8 s snapped back to the quietest frame)
-and appends each decoded segment. `app/.../ItqanSpeechRecognizer.kt`
+and appends each decoded segment. `app/.../MutqinSpeechRecognizer.kt`
 re-establishes the cumulative transcript contract the surah aligner expects. Text
 appears when a segment closes — there are no live partials, and silence closes a
 segment but never the microphone.

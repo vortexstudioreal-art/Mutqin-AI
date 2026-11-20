@@ -1,15 +1,29 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
+// Halaqa keys live in local.properties (gitignored) or the environment. They are
+// baked into BuildConfig so no source file has to hold them. Only the anon
+// (publishable) key belongs here: the service_role key bypasses RLS and must
+// never exist in an APK.
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun supabaseValue(name: String): String =
+    (localProperties.getProperty(name) ?: System.getenv(name) ?: "").trim()
+
 android {
-    namespace = "com.itqan"
+    namespace = "com.mutqin"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.itqan"
+        applicationId = "com.mutqin"
         minSdk = 24
         targetSdk = 36
         versionCode = 1
@@ -17,10 +31,13 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
+        buildConfigField("String", "SUPABASE_URL", "\"${supabaseValue("MUTQIN_SUPABASE_URL")}\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${supabaseValue("MUTQIN_SUPABASE_ANON_KEY")}\"")
+
         // Quran audio (everyayah.com), Hadith, and Salah times are all remote.
         vectorDrawables.useSupportLibrary = true
 
-        // Itqan AI runs sherpa-onnx on the CPU. Every shipped Android phone is
+        // Mutqin AI runs sherpa-onnx on the CPU. Every shipped Android phone is
         // arm64; 32-bit ARM is kept for older devices. The x86/x86_64 copies in
         // the AAR are only useful to an emulator, and together they added ~10 MB
         // to every install for a target no learner uses.
@@ -55,6 +72,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -90,16 +108,21 @@ dependencies {
 
     implementation(libs.androidx.datastore.preferences)
 
+    // Halaqa recordings that were made offline are handed to WorkManager with a
+    // network constraint, so they upload on the next connection even if the app
+    // has been closed since.
+    implementation(libs.androidx.work.runtime.ktx)
+
     // Per-ayah recitation audio from everyayah.com.
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)
 
-    // Itqan AI — the app's own Arabic recogniser.
+    // Mutqin AI — the app's own Arabic recogniser.
     //
     // Android's built-in recogniser has no Arabic model on most devices: it
     // reports itself available, then transcribes Quranic recitation into Latin
     // gibberish (`O"O3U.`), which the aligner matches against the mushaf and
-    // turns into confident, wrong grades. Itqan AI carries its own Arabic, so it
+    // turns into confident, wrong grades. Mutqin AI carries its own Arabic, so it
     // works on a phone with no Arabic language pack at all.
     //
     // sherpa-onnx has no Maven artifact, so the publisher's prebuilt AAR ships

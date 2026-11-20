@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Notification icon for Salah reminders.
+
+  Status-bar icons are drawn as a single-colour mask, so this is a plain white
+  crescent and star with no tint of its own. Using the launcher mipmap instead
+  would put a full-colour square in the status bar on every Android version and
+  a blank grey blob on those that force the mask.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,4 A8,8 0 1,0 12,20 A6.4,6.4 0 1,1 12,4 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M18.4,4.6 l0.62,1.62 1.62,0.62 -1.62,0.62 -0.62,1.62 -0.62,-1.62 -1.62,-0.62 1.62,-0.62 z" />
+</vector>

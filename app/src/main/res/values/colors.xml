@@ -6,6 +6,6 @@
     <color name="ink">#16222E</color>
     <color name="primary_ink">#1F3B57</color>
 
-    <!-- Brand mark (ITQAN): deep indigo field behind the ivory eight-point seal. -->
-    <color name="ic_launcher_background">#16283C</color>
+    <!-- Launcher: the Mutqin book mark (teal leaves, navy cover) on app ivory. -->
+    <color name="ic_launcher_background">#F7F4ED</color>
 </resources>

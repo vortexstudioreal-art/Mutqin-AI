@@ -1,6 +1,6 @@
 # Third-party notices
 
-Itqan AI bundles and uses the following third-party work. Full licence texts
+Mutqin AI bundles and uses the following third-party work. Full licence texts
 ship with the upstream projects; this file records what is used, where, and
 under which licence.
 
@@ -9,7 +9,7 @@ under which licence.
 - **Model:** Whisper Tiny fine-tuned on Quranic recitation
 - **Author:** Tarteel AI — <https://huggingface.co/tarteel-ai/whisper-tiny-ar-quran>
 - **Licence:** Apache License 2.0
-- **Used for:** Itqan AI's on-device recogniser (downloaded on request from
+- **Used for:** Mutqin AI's on-device recogniser (downloaded on request from
   Settings, ~99 MB, stored in the app's private files).
 
 The int8 ONNX export used by the app was produced with the official k2-fsa
@@ -49,7 +49,12 @@ exporter and published as:
 - **Used for:** the acoustic architecture that Tarteel AI fine-tuned; not
   distributed separately by this app.
 
-## No audio leaves the device
+## No audio leaves the device — unless you send it
 
-Recognition runs entirely on the phone. The microphone buffer is never uploaded,
-stored, or written to disk; it is decoded in memory and discarded.
+Recognition runs entirely on the phone. The microphone buffer used for grading is
+never uploaded and is discarded after decoding.
+
+The one exception is a Halaqa recording the member explicitly chooses to send. It
+is kept in a private Supabase bucket, visible only to that member and the
+teachers of that circle, and either side can delete it. Nothing is uploaded
+unless the recording is made and "Send recording" is tapped.

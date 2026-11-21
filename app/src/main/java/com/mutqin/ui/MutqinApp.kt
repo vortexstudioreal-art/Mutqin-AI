@@ -15,34 +15,41 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.mutqin.core.guardian.GuardedArea
 import com.mutqin.data.StoreHolder
 import com.mutqin.data.halaqa.HalaqaDeepLink
 import com.mutqin.data.halaqa.HalaqaSync
 import com.mutqin.salah.SalahDeepLink
 import com.mutqin.speech.MutqinSpeechRecognizer
+import com.mutqin.ui.components.FloatingMemmu
 import com.mutqin.ui.components.GlassNavItem
 import com.mutqin.ui.components.LiquidGlassNavBar
-import com.mutqin.ui.components.NavGlyph
+import com.mutqin.ui.components.memmuMoodForStreak
 import com.mutqin.ui.screens.AboutScreen
 import com.mutqin.ui.screens.AccountScreen
 import com.mutqin.ui.screens.AppSettingsScreen
 import com.mutqin.ui.screens.DuasScreen
 import com.mutqin.ui.screens.FreshScreen
+import com.mutqin.ui.screens.GuardedAreaGate
 import com.mutqin.ui.screens.HadithScreen
+import com.mutqin.ui.screens.MemmuChatScreen
 import com.mutqin.ui.screens.HalaqaScreen
 import com.mutqin.ui.screens.HifzScreen
 import com.mutqin.ui.screens.HomeScreen
 import com.mutqin.ui.screens.MemorizeScreen
 import com.mutqin.ui.screens.MoreScreen
 import com.mutqin.ui.screens.OnboardingScreen
+import com.mutqin.ui.screens.ParentalControlsScreen
 import com.mutqin.ui.screens.ProfileScreen
 import com.mutqin.ui.screens.QuranHubScreen
 import com.mutqin.ui.screens.QuranReadScreen
@@ -156,13 +163,11 @@ fun MutqinApp() {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
 
+    // Every tab now draws its own icon. The Quran used to swap in a drawn rehal,
+    // which made the tab look like a different app from the Recite row behind
+    // it; it uses the same open-book mark as that row instead.
     val items = Destination.entries.map {
-        GlassNavItem(
-            label = it.label,
-            icon = it.icon,
-            // The Quran is the tab the app is for; it gets the drawn book.
-            glyph = if (it == Destination.QURAN) NavGlyph.REHAL else NavGlyph.PLAIN,
-        )
+        GlassNavItem(label = it.label, icon = it.icon)
     }
 
     // Selection matches by route PREFIX, not `hierarchy`.
@@ -319,7 +324,16 @@ fun MutqinApp() {
                 }
 
                 composable(Destination.HALAQAH.route) {
-                    HalaqaScreen(onAccount = { navController.navigate("/account") })
+                    GuardedAreaGate(
+                        area = GuardedArea.HALAQAH,
+                        onBack = {
+                            navController.navigate(Destination.HOME.route) {
+                                launchSingleTop = true
+                            }
+                        },
+                    ) {
+                        HalaqaScreen(onAccount = { navController.navigate("/account") })
+                    }
                 }
 
                 composable(Destination.SALAH.route) { SalahScreen() }
@@ -342,8 +356,12 @@ fun MutqinApp() {
                     AppSettingsScreen(
                         onBack = { navController.popBackStack() },
                         onSpeechEngine = { navController.navigate("/more/speech") },
+                        onParentalControls = { navController.navigate("/more/parental") },
                         onAbout = { navController.navigate("/more/about") },
                     )
+                }
+                composable("/more/parental") {
+                    ParentalControlsScreen(onBack = { navController.popBackStack() })
                 }
                 composable("/more/quran-settings") {
                     QuranSettingsScreen(onBack = { navController.popBackStack() })
@@ -352,10 +370,20 @@ fun MutqinApp() {
                     SpeechEngineScreen(onBack = { navController.popBackStack() })
                 }
                 composable("/more/duas") {
-                    DuasScreen(onBack = { navController.popBackStack() })
+                    GuardedAreaGate(
+                        area = GuardedArea.DUAS,
+                        onBack = { navController.popBackStack() },
+                    ) {
+                        DuasScreen(onBack = { navController.popBackStack() })
+                    }
                 }
                 composable("/more/tasbih") {
-                    TasbihScreen(onBack = { navController.popBackStack() })
+                    GuardedAreaGate(
+                        area = GuardedArea.TASBIH,
+                        onBack = { navController.popBackStack() },
+                    ) {
+                        TasbihScreen(onBack = { navController.popBackStack() })
+                    }
                 }
                 composable("/more/about") {
                     AboutScreen(onBack = { navController.popBackStack() })
@@ -363,7 +391,36 @@ fun MutqinApp() {
                 composable("/more/profile") {
                     ProfileScreen(onBack = { navController.popBackStack() })
                 }
-                composable("/hadith") { HadithScreen() }
+                composable("/hadith") {
+                    GuardedAreaGate(
+                        area = GuardedArea.HADITH,
+                        onBack = { navController.popBackStack() },
+                    ) {
+                        HadithScreen()
+                    }
+                }
+                composable("/memmu") {
+                    MemmuChatScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenSurah = { surahId ->
+                            navController.navigate("/quran/read/$surahId")
+                        },
+                    )
+                }
+            }
+
+            // Memmu rides the edge of every browsing screen instead of taking a
+            // row on Home. Double tap opens the chat; hidden inside the chat
+            // itself and in the immersive readers, where a stray touch would be
+            // worse than an unreachable companion.
+            if (!immersive && currentRoute != "/memmu") {
+                FloatingMemmu(
+                    mood = memmuMoodForStreak(store.streak(store.today())),
+                    onOpen = { navController.navigate("/memmu") },
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 4.dp, bottom = 72.dp),
+                )
             }
         }
     }

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -116,6 +117,7 @@ private fun SubPage(
 fun AppSettingsScreen(
     onBack: () -> Unit,
     onSpeechEngine: () -> Unit,
+    onParentalControls: () -> Unit,
     onAbout: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -155,6 +157,13 @@ fun AppSettingsScreen(
                             title = "Speech Engine",
                             subtitle = "Offline model status and a microphone test",
                             onClick = onSpeechEngine,
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                        MoreRow(
+                            icon = Icons.Filled.Lock,
+                            title = "Parental controls",
+                            subtitle = "A guardian PIN, locked areas and a daily Quran limit",
+                            onClick = onParentalControls,
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         MoreRow(
@@ -437,6 +446,18 @@ fun DuasScreen(onBack: () -> Unit) {
         ) {
             items(Duas.entries.size) { index ->
                 val dua = Duas.entries[index]
+                val previous = Duas.entries.getOrNull(index - 1)
+                // Grouped by when a learner reaches for it, not alphabetically:
+                // these are picked by the moment, not looked up.
+                if (previous?.topic != dua.topic) {
+                    Text(
+                        text = dua.topic.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Gold,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = if (index == 0) 0.dp else 10.dp),
+                    )
+                }
                 AppCard {
                     Column {
                         Text(
@@ -475,42 +496,49 @@ fun DuasScreen(onBack: () -> Unit) {
 }
 
 private enum class Duas(
+    val topic: String,
     val title: String,
     val arabic: String,
     val translation: String,
     val source: String,
 ) {
     KNOWLEDGE(
+        topic = "Study & memory",
         title = "Before you begin",
         arabic = "رَبِّ زِدْنِي عِلْمًا",
         translation = "My Lord, increase me in knowledge.",
         source = "Qur'an 20:114",
     ),
     EASE(
+        topic = "When it is hard",
         title = "When it feels hard",
         arabic = "اللَّهُمَّ لَا سَهْلَ إِلَّا مَا جَعَلْتَهُ سَهْلًا",
         translation = "O Allah, nothing is easy except what You make easy.",
         source = "Ibn Hibban",
     ),
     ANXIETY(
+        topic = "The heart",
         title = "When the words will not stay",
         arabic = "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْهَمِّ وَالْحَزَنِ",
         translation = "O Allah, I seek refuge in You from worry and grief.",
         source = "Sahih al-Bukhari",
     ),
     STEADFAST(
+        topic = "The heart",
         title = "For steadfastness",
         arabic = "يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ",
         translation = "O Turner of hearts, make my heart firm upon Your religion.",
         source = "Sunan at-Tirmidhi",
     ),
     FORGETTING(
+        topic = "Study & memory",
         title = "Against forgetting",
         arabic = "اللَّهُمَّ ارْزُقْنِي حِفْظَ كِتَابِكَ",
         translation = "O Allah, grant me the memorisation of Your Book.",
         source = "Reported in the sunan",
     ),
     GRATITUDE(
+        topic = "Gratitude",
         title = "After a good sitting",
         arabic = "الْحَمْدُ لِلَّهِ الَّذِي بِنِعْمَتِهِ تَتِمُّ الصَّالِحَاتُ",
         translation = "All praise is for Allah, by whose favour good deeds are completed.",

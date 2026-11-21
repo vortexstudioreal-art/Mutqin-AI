@@ -34,9 +34,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.mutqin.R
 import com.mutqin.ui.theme.Card
 import com.mutqin.ui.theme.Cream
 import com.mutqin.ui.theme.Primary
@@ -47,23 +45,18 @@ import com.mutqin.ui.theme.InkFaint
 import com.mutqin.ui.theme.InkSoft
 import com.mutqin.ui.theme.IsDarkTheme
 
-/** One destination in the glass bar. */
+/**
+ * One destination in the glass bar.
+ *
+ * The Quran tab used to draw a wooden rehal here, which made it the only tab
+ * that did not match the icon of the thing it opens. The Quran tab now carries
+ * the same open-book mark as the Recite row inside it, so the tab and the first
+ * screen behind it agree.
+ */
 data class GlassNavItem(
     val label: String,
     val icon: ImageVector,
-    /** Which animated mark the bar draws. Most tabs are a plain icon. */
-    val glyph: NavGlyph = NavGlyph.PLAIN,
 )
-
-/**
- * A tab that needs more than a tint change when it is selected.
- *
- * The Quran is the one tab this app exists for, and tapping it used to look
- * exactly like tapping More. [REHAL] replaces the static icon with a detailed
- * drawing of an open Mushaf on its wooden stand — the object a learner actually
- * sits in front of — and scales it slightly when the tab is selected.
- */
-enum class NavGlyph { PLAIN, REHAL }
 
 /**
  * A frosted-glass bottom navigation bar, in the Liquid Glass idiom.
@@ -245,34 +238,17 @@ private fun GlassNavItem(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (item.glyph == NavGlyph.REHAL) {
-                val scale by animateFloatAsState(
-                    targetValue = if (selected) 1.12f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                    label = "rehalScale",
-                )
-                Icon(
-                    painter = painterResource(R.drawable.ic_rehal),
-                    contentDescription = item.label,
-                    tint = tint,
-                    modifier = Modifier
-                        .size(23.dp)
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        },
-                )
-            } else {
-                Icon(
-                    imageVector = item.icon,
-                    contentDescription = item.label,
-                    tint = tint,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            Icon(
+                imageVector = item.icon,
+                contentDescription = item.label,
+                tint = tint,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer {
+                        scaleX = 1f + 0.05f * lift
+                        scaleY = 1f + 0.05f * lift
+                    },
+            )
             Text(
                 text = item.label,
                 style = MaterialTheme.typography.labelSmall,

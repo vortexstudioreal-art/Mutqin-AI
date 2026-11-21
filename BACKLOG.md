@@ -93,6 +93,28 @@ Also not verified on hardware (no device was attached for this pass):
   credited lesson reaching the teacher, notes, invites, and the signed-out and
   offline paths.
 
+## Prepared for the next release
+
+- [x] **Parental controls.** `core/guardian/ParentalControls.kt` owns the policy:
+      a four-digit guardian PIN (salted, stretched SHA-256), the areas it locks
+      (Halaqa, Hadith, Duas, Tasbih) and a daily Quran sitting cap. Settings →
+      Parental controls sets it, and those routes ask for the PIN. The PIN is
+      described in the code as a speed bump, not a secret.
+- [x] **App restriction inside MUTQIN.** The same policy is what restricts the
+      app: a locked area cannot be opened without the PIN. The daily cap is a
+      target shown to the learner, not a lock screen.
+- [ ] **App restriction of *other* apps.** Not in this app on purpose: blocking
+      another package needs usage access or an accessibility service plus a
+      foreground service. Until that is built, Android's own Digital Wellbeing
+      app timers are the honest answer, and the Parental controls page says so.
+- [x] **Live recitation contract.** `core/live/LiveRecitation.kt` fixes the
+      rules before any transport exists: the reciter and the teacher may move
+      the page, a listener may not, a rejoin keeps the newer role, and an ended
+      session cannot be moved again. Covered by tests.
+- [ ] **Live recitation transport.** Needs a Supabase Realtime room, an
+      authenticated ticket route, and the UI that follows the ayah. The domain
+      rules above are what that work should be built against.
+
 ## Known rough edges
 
 - The floating mic button overlaps the bottom-right ayah card's action row.

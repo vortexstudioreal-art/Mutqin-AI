@@ -17,6 +17,9 @@ import com.mutqin.core.goal.QuranGoal
 import com.mutqin.core.goal.decodeGoals
 import com.mutqin.core.goal.encodeGoals
 import com.mutqin.core.goal.recordGoalProgress
+import com.mutqin.core.guardian.ParentalControls
+import com.mutqin.core.guardian.decodeParentalControls
+import com.mutqin.core.guardian.encodeParentalControls
 import com.mutqin.core.hifz.HifzBlockId
 import com.mutqin.core.hifz.HifzPlanState
 import com.mutqin.core.hifz.HifzPracticeSession
@@ -343,6 +346,21 @@ class MutqinStore(private val context: Context) {
         return added
     }
 
+    // --- guardian controls ---
+
+    /**
+     * The guardian policy: PIN, locked areas, and the daily Quran sitting.
+     *
+     * Stored as one serialized domain value, like the goals. The rules — which
+     * areas a PIN can lock, how the hash is built — live in
+     * [com.mutqin.core.guardian] and are never re-derived here.
+     */
+    var parentalControls: ParentalControls
+        get() = decodeParentalControls(prefs.getString(KEY_PARENTAL_CONTROLS, null))
+        set(value) = prefs.edit()
+            .putString(KEY_PARENTAL_CONTROLS, encodeParentalControls(value))
+            .apply()
+
     // --- appearance ---
 
     /**
@@ -381,6 +399,7 @@ class MutqinStore(private val context: Context) {
         const val KEY_LOCATION_ASKED = "salah.locationAsked"
         const val KEY_SALAH_REMINDERS = "salah.reminders"
         const val KEY_NOTIFICATIONS_ASKED = "salah.notificationsAsked"
+        const val KEY_PARENTAL_CONTROLS = "guardian.controls"
     }
 }
 
@@ -490,6 +509,21 @@ class StoreState(
             name = "mutqin-legacy-cleanup"
             start()
         }
+    }
+
+    /**
+     * Guardian policy, observable.
+     *
+     * A lock has to take effect the moment it is switched on: a child who
+     * wanders into the locked tab while the guardian is still on the page must
+     * meet the PIN, not the previous value held in composition.
+     */
+    var parentalControls by mutableStateOf(store.parentalControls)
+        private set
+
+    fun saveParentalControls(controls: ParentalControls) {
+        store.parentalControls = controls
+        parentalControls = controls
     }
 
     fun refreshEngineInstalled() {

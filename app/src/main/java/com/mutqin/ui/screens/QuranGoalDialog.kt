@@ -132,8 +132,8 @@ internal fun QuranGoalDialog(
     }
 
     fun chooseSurah(id: Int) {
-        surahId = id
-        val picked = bundledSurahs.first { it.id == id }
+        val picked = bundledSurahs.firstOrNull { it.id == id } ?: return
+        surahId = picked.id
         from = "1"
         to = "${picked.ayahCount}"
     }
@@ -383,27 +383,29 @@ private fun StepRange(
                 value = "${surah.id}. ${surah.name} \u00b7 ${surah.nameArabic}",
                 onClick = { surahMenu = true },
             )
+            // No inner scroll column here. `DropdownMenu` already places its
+            // content in a vertically scrollable column, and nesting another
+            // one made Compose measure it with an infinite max height, which
+            // throws and kills the dialog the moment the surah list is opened.
             DropdownMenu(
                 expanded = surahMenu,
                 onDismissRequest = { surahMenu = false },
                 modifier = Modifier.heightIn(max = 320.dp),
             ) {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    bundledSurahs.forEach { option ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "${option.id}. ${option.name} \u00b7 ${option.ayahCount} ayat",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Ink,
-                                )
-                            },
-                            onClick = {
-                                onChooseSurah(option.id)
-                                surahMenu = false
-                            },
-                        )
-                    }
+                bundledSurahs.forEach { option ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                "${option.id}. ${option.name} \u00b7 ${option.ayahCount} ayat",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Ink,
+                            )
+                        },
+                        onClick = {
+                            onChooseSurah(option.id)
+                            surahMenu = false
+                        },
+                    )
                 }
             }
         }
@@ -444,22 +446,20 @@ private fun StepRange(
                 onDismissRequest = { juzMenu = false },
                 modifier = Modifier.heightIn(max = 320.dp),
             ) {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    for (number in 1..QuranPages.juzCount) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    "Juz $number",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Ink,
-                                )
-                            },
-                            onClick = {
-                                onChooseJuz(number)
-                                juzMenu = false
-                            },
-                        )
-                    }
+                for (number in 1..QuranPages.juzCount) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                "Juz $number",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Ink,
+                            )
+                        },
+                        onClick = {
+                            onChooseJuz(number)
+                            juzMenu = false
+                        },
+                    )
                 }
             }
         }

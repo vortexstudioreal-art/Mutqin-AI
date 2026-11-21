@@ -21,14 +21,17 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -54,6 +57,7 @@ import com.mutqin.ui.components.PageScaffold
 import com.mutqin.ui.components.PillShape
 import com.mutqin.ui.components.ProgressBar
 import com.mutqin.ui.theme.CardAlt
+import com.mutqin.ui.theme.Cream
 import com.mutqin.ui.theme.Gold
 import com.mutqin.ui.theme.Ink
 import com.mutqin.ui.theme.InkFaint
@@ -87,6 +91,7 @@ fun QuranHubScreen(
     val store = remember { StoreHolder.state(context) }
     val today = remember { store.today() }
     var showGoalDialog by rememberSaveable { mutableStateOf(false) }
+    var goalToDelete by remember { mutableStateOf<QuranGoal?>(null) }
 
     val activeGoals = store.goals.filter { it.isActiveOn(today) }
 
@@ -111,6 +116,7 @@ fun QuranHubScreen(
                             goal = goal,
                             today = today,
                             onClick = { onOpenGoal(goal.id) },
+                            onDelete = { goalToDelete = goal },
                         )
                     }
                     item {
@@ -177,6 +183,45 @@ fun QuranHubScreen(
             },
         )
     }
+
+    // Deleting is the only way out of a goal that was set by mistake, and
+    // there was no way to do it at all: goals could be created but never
+    // removed, so a wrong range sat on Home for good. The confirmation is
+    // deliberate — the covered-ayat record goes with it.
+    goalToDelete?.let { goal ->
+        AlertDialog(
+            onDismissRequest = { goalToDelete = null },
+            containerColor = Cream,
+            title = {
+                Text(
+                    text = "Delete this goal?",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Ink,
+                )
+            },
+            text = {
+                Text(
+                    text = "${goal.type.label} \u00b7 ${goal.range.label()}. Its recorded " +
+                        "progress is removed too. Memorised ayat stay credited.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InkSoft,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    store.deleteGoal(goal.id)
+                    goalToDelete = null
+                }) {
+                    Text("Delete", color = Gold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { goalToDelete = null }) {
+                    Text("Keep", color = InkSoft)
+                }
+            },
+        )
+    }
 }
 
 /**
@@ -191,6 +236,7 @@ private fun ActiveGoalCard(
     goal: QuranGoal,
     today: String,
     onClick: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val progress = goal.progress()
     val overdue = goal.isOverdueOn(today)
@@ -222,6 +268,14 @@ private fun ActiveGoalCard(
                         text = goal.statusLabel(today),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (overdue) Gold else InkSoft,
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Filled.Delete,
+                        contentDescription = "Delete goal",
+                        tint = InkFaint,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
                 Icon(

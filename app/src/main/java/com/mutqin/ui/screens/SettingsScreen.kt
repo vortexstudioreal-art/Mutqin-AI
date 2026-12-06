@@ -135,7 +135,7 @@ fun SpeechEngineScreen(onBack: () -> Unit) {
 
     PageScaffold(
         title = "Speech Engine",
-        subtitle = "Mutqin AI — offline Arabic",
+        subtitle = "Mutqin — offline Arabic",
         headerAccessory = {
             IconButton(onClick = onBack) {
                 Icon(
@@ -165,7 +165,7 @@ fun SpeechEngineScreen(onBack: () -> Unit) {
                         Text(
                             text = when {
                                 !installed -> "Speech engine offline, check model"
-                                statusReady -> "Mutqin AI ready"
+                                statusReady -> "Mutqin ready"
                                 else -> "Model installed, not loaded yet"
                             },
                             style = MaterialTheme.typography.titleMedium,
@@ -255,7 +255,7 @@ fun SpeechEngineScreen(onBack: () -> Unit) {
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
-                            text = "Mutqin AI",
+                            text = "Mutqin",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -424,7 +424,7 @@ fun SpeechEngineScreen(onBack: () -> Unit) {
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
-                            text = "Mutqin AI v1.0",
+                            text = "Mutqin v1.0",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )

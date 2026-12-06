@@ -1,14 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-      Compose owns all in-app theming. This is only the pre-Compose splash
-      window theme, so it just needs to avoid a white flash on cold start.
-      The ivory background matches ColorScheme.background in MutqinTheme.
+      Compose owns all in-app theming. This is only the pre-Compose window
+      theme: it paints the splash's own navy so a cold start goes straight from
+      the launcher into the logo instead of flashing the ivory page colour first.
     -->
     <style name="Theme.Mutqin" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/ivory</item>
-        <item name="android:statusBarColor">@color/ivory</item>
-        <item name="android:navigationBarColor">@color/ivory</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">@color/brand_navy</item>
+        <item name="android:statusBarColor">@color/brand_navy</item>
+        <item name="android:navigationBarColor">@color/brand_navy</item>
     </style>
 </resources>

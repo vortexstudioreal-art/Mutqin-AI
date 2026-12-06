@@ -33,6 +33,43 @@ const val KAABA_LAT = 21.4225
 const val KAABA_LNG = 39.8262
 
 /**
+ * A calculation convention.
+ *
+ * Fajr and Isha are not observable instants: they are defined by the sun's
+ * depression below the horizon, and different bodies of scholarship chose
+ * different angles. That is why two apps can be "right" and still disagree by
+ * twenty minutes, and why the learner's mosque is the only authority that
+ * matters to them. The angles are exposed rather than hard-coded so the
+ * timetable can be brought into line without pretending the astronomy was wrong.
+ *
+ * @param ishaIntervalMinutes some conventions (Umm al-Qura) do not use an angle
+ *   for Isha at all; they add a fixed interval after Maghrib.
+ */
+data class PrayerMethod(
+    val id: String,
+    val label: String,
+    val fajrAngle: Double,
+    val ishaAngle: Double,
+    val ishaIntervalMinutes: Int? = null,
+) {
+    companion object {
+        val MWL = PrayerMethod("mwl", "Muslim World League · 18°", 18.0, 18.0)
+        val ISNA = PrayerMethod("isna", "ISNA · 15°", 15.0, 15.0)
+        val EGYPT = PrayerMethod("egypt", "Egyptian · 19.5° / 17.5°", 19.5, 17.5)
+        val KARACHI = PrayerMethod("karachi", "Karachi · 18°", 18.0, 18.0)
+        val MAKKAH = PrayerMethod("makkah", "Umm al-Qura · 18.5° / 90 min", 18.5, 0.0, 90)
+
+        val all: List<PrayerMethod> = listOf(MWL, ISNA, EGYPT, KARACHI, MAKKAH)
+
+        /** The stored id, or [MWL] for an unknown or absent one. */
+        fun byId(id: String?): PrayerMethod = all.firstOrNull { it.id == id } ?: MWL
+
+        /** The angles this app shipped before the choice existed. */
+        const val DEFAULT_ID: String = "mwl"
+    }
+}
+
+/**
  * One day's timetable, as decimal hours in the device's local time.
  *
  * `null` means the sun never reaches that angle at this latitude on this date —
@@ -196,9 +233,6 @@ const val FALLBACK_ISHA_END_HOUR: Double = 4.5
 fun isFallbackIshaWindow(currentHour: Double): Boolean =
     currentHour >= FALLBACK_ISHA_START_HOUR || currentHour < FALLBACK_ISHA_END_HOUR
 
-private const val FAJR_ANGLE = 18.0
-private const val ISHA_ANGLE = 18.0
-
 /**
  * Compute the timetable for a Gregorian date.
  *
@@ -214,6 +248,17 @@ fun computePrayerTimes(
     latitude: Double,
     longitude: Double,
     timezone: Double,
+    method: PrayerMethod = PrayerMethod.MWL,
+    /**
+     * Minutes added to every time.
+     *
+     * A mosque routinely adds a few minutes after the calculated adhan — for
+     * Dhuhr especially, so the sun has clearly passed the zenith — and a learner
+     * comparing this screen with the masjid will read a raw calculation as
+     * "early". This is that correction, explicit and visible, rather than a
+     * silent fudge in the astronomy.
+     */
+    offsetMinutes: Int = 0,
 ): PrayerTimes {
     val jd = julianDay(year, month, day) - longitude / (15.0 * 24.0)
 
@@ -237,13 +282,21 @@ fun computePrayerTimes(
         return angleTime(angle, beforeNoon = false)
     }
 
+    val maghrib = angleTime(0.833, beforeNoon = false)
+    val isha = method.ishaIntervalMinutes?.let { minutes ->
+        maghrib?.plus(minutes / 60.0)
+    } ?: angleTime(method.ishaAngle, beforeNoon = false)
+
+    val shift = offsetMinutes / 60.0
+    fun later(hours: Double?): Double? = hours?.plus(shift)
+
     return PrayerTimes(
-        fajr = angleTime(FAJR_ANGLE, beforeNoon = true),
-        sunrise = angleTime(0.833, beforeNoon = true),
-        dhuhr = midDay(jd, longitude, timezone),
-        asr = asr(),
-        maghrib = angleTime(0.833, beforeNoon = false),
-        isha = angleTime(ISHA_ANGLE, beforeNoon = false),
+        fajr = later(angleTime(method.fajrAngle, beforeNoon = true)),
+        sunrise = later(angleTime(0.833, beforeNoon = true)),
+        dhuhr = later(midDay(jd, longitude, timezone)),
+        asr = later(asr()),
+        maghrib = later(maghrib),
+        isha = later(isha),
     )
 }
 

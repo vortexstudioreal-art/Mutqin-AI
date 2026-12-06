@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,6 +52,7 @@ import com.mutqin.ui.theme.Gold
 import com.mutqin.ui.theme.GoldDeep
 import com.mutqin.ui.theme.GoldWash
 import com.mutqin.ui.theme.Ink
+import com.mutqin.ui.theme.LocalQuranTextScale
 import com.mutqin.ui.theme.Primary
 import com.mutqin.ui.theme.QuranFont
 import com.mutqin.ui.theme.QuranTextStyle
@@ -98,6 +100,16 @@ private sealed interface MushafRow {
 private val SURAH_BY_ID: Map<Int, Surah> by lazy {
     bundledSurahs.associateBy { it.id }
 }
+
+/**
+ * Parsed pages, kept across page turns.
+ *
+ * Unpacking a printed page from the bundled asset is the expensive part of a
+ * turn; a learner flipping back and forth was paying it every time. Sixteen
+ * pages is more than a sitting ever shows, and the whole cache is a few hundred
+ * kilobytes.
+ */
+private val PAGE_ROWS = android.util.LruCache<Int, List<MushafRow>>(16)
 
 /**
  * Turn the bundled Madinah line layout into rows the compositor can draw.
@@ -206,7 +218,10 @@ internal fun MushafPageView(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val rows = remember(context, page.number) { buildMushafRows(context, page.number) }
+    val rows = remember(context, page.number) {
+        PAGE_ROWS.get(page.number)
+            ?: buildMushafRows(context, page.number)?.also { PAGE_ROWS.put(page.number, it) }
+    }
 
     MushafPlate(
         modifier = modifier
@@ -214,8 +229,6 @@ internal fun MushafPageView(
             .clip(RoundedCornerShape(4.dp)),
     ) {
         Column(Modifier.fillMaxSize()) {
-            PageRunningHead(surah = surah, page = page)
-
             if (rows == null) {
                 FlowingFallback(
                     surah = surah,
@@ -248,8 +261,6 @@ internal fun MushafPageView(
                     modifier = Modifier.weight(1f),
                 )
             }
-
-            PageFolio()
         }
     }
 }
@@ -282,20 +293,28 @@ private fun MushafBody(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 7.dp, vertical = 1.dp),
+            .padding(horizontal = 2.dp, vertical = 1.dp),
     ) {
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer(cacheSize = 512)
         val widthPx = with(density) { maxWidth.toPx() }
         val heightPx = with(density) { maxHeight.toPx() }
         val rowHeightPx = heightPx / rows.size.coerceAtLeast(1)
-        val typeSize = remember(rows, widthPx, rowHeightPx) {
-            fitMushafSize(measurer, rows, widthPx, rowHeightPx, density)
+        // The printed page cannot grow type past what fits its fifteen bands, so
+        // the learner's size setting trades leading for type: LARGE packs the
+        // lines tighter and gets a larger face, SMALL gives them more air and a
+        // smaller one. The line height always stays inside its band, so nothing
+        // collides or clips — which is why this is done here and not by scaling
+        // the fitted size afterwards.
+        val scale = LocalQuranTextScale.current
+        val leading = (QURAN_PAGE_LEADING / scale).coerceIn(1.30f, 1.85f)
+        val typeSize = remember(rows, widthPx, rowHeightPx, leading) {
+            fitMushafSize(measurer, rows, widthPx, rowHeightPx, density, leading)
         }
-        val wordStyle = remember(typeSize) {
+        val wordStyle = remember(typeSize, leading) {
             QuranTextStyle.copy(
                 fontSize = typeSize,
-                lineHeight = (typeSize.value * 1.5f).sp,
+                lineHeight = (typeSize.value * leading).sp,
                 textAlign = TextAlign.Center,
             )
         }
@@ -450,12 +469,15 @@ private fun MushafBody(
  * measurement at 20sp is enough to solve for the fitting size; measuring every
  * candidate size would be fifteen times the work for the same answer.
  */
+private const val QURAN_PAGE_LEADING = 1.58f
+
 private fun fitMushafSize(
     measurer: TextMeasurer,
     rows: List<MushafRow>,
     widthPx: Float,
     rowHeightPx: Float,
     density: Density,
+    leading: Float,
 ): TextUnit {
     val reference = 20f
     val pxPerSp = with(density) { 1.sp.toPx() }
@@ -505,33 +527,33 @@ private fun fitMushafSize(
 
     if (widest <= 0f || widthPx <= 0f) return reference.sp
     val byWidth = reference * widthPx / widest
-    val byHeight = (rowHeightPx / pxPerSp) / 1.55f
-    return minOf(byWidth, byHeight, 30f).coerceAtLeast(11f).sp
+    // 1.04 is the air left above and below the fitted line inside its band.
+    val byHeight = (rowHeightPx / pxPerSp) / (leading * 1.04f)
+    return minOf(byWidth, byHeight, 32f).coerceAtLeast(11f).sp
 }
 
-/** The surah-name band printed above a new surah. */
+/**
+ * The surah's name, printed the way a mushaf prints it — as text, not a badge.
+ *
+ * This is the one piece of design the reader keeps. A boxed, tinted band made
+ * every surah opening look like a notification; the mushaf itself simply sets
+ * the name in the page's own face and lets the words below it carry the page.
+ */
 @Composable
 private fun SurahTitleBand(surah: Surah, typeSize: TextUnit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp)
-            .clip(RoundedCornerShape(3.dp))
-            .background(GoldWash)
-            .border(1.dp, Gold.copy(alpha = 0.65f), RoundedCornerShape(3.dp))
             .padding(vertical = 1.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = "سُورَةُ ${surah.nameArabic}",
-            style = TextStyle(
-                fontFamily = QuranFont,
-                fontSize = (typeSize.value * 0.85f).sp,
-                lineHeight = (typeSize.value * 1.05f).sp,
-                fontWeight = FontWeight.Medium,
-                color = Primary,
-            ),
-            maxLines = 1,
+        // `0.82`, not `0.95`: the band is one printed row tall, and the plate's
+        // own leading has to fit inside it. The title is a heading, so sitting a
+        // little under the page type is also what the print does.
+        SurahNamePlate(
+            surah = surah,
+            fontSize = (typeSize.value * 0.82f).sp,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
         )
     }
 }
@@ -543,6 +565,18 @@ private fun AyahEndBadge(number: Int, typeSize: TextUnit) {
         number = number,
         diameter = (typeSize.value * AYAH_MEDALLION_EM).sp,
     )
+}
+
+/**
+ * Parse a page ahead of time so the next turn is instant.
+ *
+ * A page turn used to unpack the printed layout on the frame that showed it;
+ * on a mid-range phone that was the whole delay. Called for the following page
+ * from `Dispatchers.Default`, so the work happens while the learner reads.
+ */
+internal fun warmMushafPage(context: Context, page: Int) {
+    if (PAGE_ROWS.get(page) != null) return
+    buildMushafRows(context, page)?.let { PAGE_ROWS.put(page, it) }
 }
 
 /**
@@ -592,70 +626,4 @@ private fun FlowingFallback(
             }
         }
     }
-}
-
-/** The head of the page: juz in the start margin, the surah's Arabic name centred. */
-@Composable
-private fun PageRunningHead(surah: Surah, page: MushafPage) {
-    val juz = remember(surah, page) {
-        val firstAyah = page.verseIndices.firstOrNull()
-            ?.let { surah.realAyahOf(it) }
-            ?: surah.firstAyahIndex
-        QuranPages.juzOf(surah.id, firstAyah)
-    }
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Column(Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            ) {
-                Text(
-                    text = "الجزء ${toArabicDigits(juz)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = GoldDeep,
-                    fontFamily = QuranFont,
-                    maxLines = 1,
-                    modifier = Modifier.align(Alignment.CenterStart),
-                )
-                Text(
-                    text = "سُورَةُ ${surah.nameArabic}",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = Ink,
-                    fontFamily = QuranFont,
-                    maxLines = 1,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp)
-                    .height(0.8.dp)
-                    .background(Gold.copy(alpha = 0.45f)),
-            )
-        }
-    }
-}
-
-/** The hairline at the foot of the page. A print has no folio text here. */
-@Composable
-private fun PageFolio() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FolioRule(Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun FolioRule(modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .height(0.7.dp)
-            .background(Gold.copy(alpha = 0.30f)),
-    )
 }

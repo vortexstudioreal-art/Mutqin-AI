@@ -6,6 +6,10 @@
     <color name="ink">#16222E</color>
     <color name="primary_ink">#1F3B57</color>
 
-    <!-- Launcher: the Mutqin book mark (teal leaves, navy cover) on app ivory. -->
-    <color name="ic_launcher_background">#F7F4ED</color>
+    <!-- The splash artwork's own field, sampled from the logo background, so
+         the window before Compose paints is indistinguishable from the image. -->
+    <color name="brand_navy">#141B56</color>
+
+    <!-- Launcher: the Mutqin mascot on its navy field. -->
+    <color name="ic_launcher_background">#141B56</color>
 </resources>

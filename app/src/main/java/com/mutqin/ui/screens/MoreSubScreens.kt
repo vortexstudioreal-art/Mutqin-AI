@@ -168,7 +168,7 @@ fun AppSettingsScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                         MoreRow(
                             icon = Icons.Filled.Info,
-                            title = "About MUTQIN AI",
+                            title = "About MUTQIN",
                             subtitle = "Version, sources, and what works offline",
                             onClick = onAbout,
                         )
@@ -429,124 +429,6 @@ private fun ChoiceTile(
 }
 
 /**
- * Duas for memorising.
- *
- * Small on purpose: these are the supplications a learner actually reaches for
- * around a sitting, not a devotional anthology. Arabic is Arabic — the translation
- * sits underneath rather than replacing it, because a transliteration is not the
- * dua.
- */
-@Composable
-fun DuasScreen(onBack: () -> Unit) {
-    SubPage(title = "Duas", subtitle = "For Memorising & Ease", onBack = onBack) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = LIST_BOTTOM_PADDING),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            items(Duas.entries.size) { index ->
-                val dua = Duas.entries[index]
-                val previous = Duas.entries.getOrNull(index - 1)
-                // Grouped by when a learner reaches for it, not alphabetically:
-                // these are picked by the moment, not looked up.
-                if (previous?.topic != dua.topic) {
-                    Text(
-                        text = dua.topic.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Gold,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = if (index == 0) 0.dp else 10.dp),
-                    )
-                }
-                AppCard {
-                    Column {
-                        Text(
-                            text = dua.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Ink,
-                        )
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            Text(
-                                text = dua.arabic,
-                                style = QuranTextStyle,
-                                color = Primary,
-                                textAlign = TextAlign.Start,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 10.dp),
-                            )
-                        }
-                        Text(
-                            text = dua.translation,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InkSoft,
-                            modifier = Modifier.padding(top = 10.dp),
-                        )
-                        Text(
-                            text = dua.source,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Gold,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-private enum class Duas(
-    val topic: String,
-    val title: String,
-    val arabic: String,
-    val translation: String,
-    val source: String,
-) {
-    KNOWLEDGE(
-        topic = "Study & memory",
-        title = "Before you begin",
-        arabic = "رَبِّ زِدْنِي عِلْمًا",
-        translation = "My Lord, increase me in knowledge.",
-        source = "Qur'an 20:114",
-    ),
-    EASE(
-        topic = "When it is hard",
-        title = "When it feels hard",
-        arabic = "اللَّهُمَّ لَا سَهْلَ إِلَّا مَا جَعَلْتَهُ سَهْلًا",
-        translation = "O Allah, nothing is easy except what You make easy.",
-        source = "Ibn Hibban",
-    ),
-    ANXIETY(
-        topic = "The heart",
-        title = "When the words will not stay",
-        arabic = "اللَّهُمَّ إِنِّي أَعُوذُ بِكَ مِنَ الْهَمِّ وَالْحَزَنِ",
-        translation = "O Allah, I seek refuge in You from worry and grief.",
-        source = "Sahih al-Bukhari",
-    ),
-    STEADFAST(
-        topic = "The heart",
-        title = "For steadfastness",
-        arabic = "يَا مُقَلِّبَ الْقُلُوبِ ثَبِّتْ قَلْبِي عَلَى دِينِكَ",
-        translation = "O Turner of hearts, make my heart firm upon Your religion.",
-        source = "Sunan at-Tirmidhi",
-    ),
-    FORGETTING(
-        topic = "Study & memory",
-        title = "Against forgetting",
-        arabic = "اللَّهُمَّ ارْزُقْنِي حِفْظَ كِتَابِكَ",
-        translation = "O Allah, grant me the memorisation of Your Book.",
-        source = "Reported in the sunan",
-    ),
-    GRATITUDE(
-        topic = "Gratitude",
-        title = "After a good sitting",
-        arabic = "الْحَمْدُ لِلَّهِ الَّذِي بِنِعْمَتِهِ تَتِمُّ الصَّالِحَاتُ",
-        translation = "All praise is for Allah, by whose favour good deeds are completed.",
-        source = "Sunan Ibn Majah",
-    ),
-}
-
-/**
  * About the app.
  *
  * Says plainly which parts need a connection. A page that claims "fully offline"
@@ -555,7 +437,7 @@ private enum class Duas(
  */
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
-    SubPage(title = "About MUTQIN AI", subtitle = "Version & Sources", onBack = onBack) {
+    SubPage(title = "About MUTQIN", subtitle = "Version & Sources", onBack = onBack) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = LIST_BOTTOM_PADDING),
@@ -565,7 +447,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 AppCard {
                     Column {
                         Text(
-                            text = "MUTQIN AI",
+                            text = "MUTQIN",
                             style = MaterialTheme.typography.displaySmall,
                             color = Primary,
                         )

@@ -96,7 +96,8 @@ data class Surah(
     /** Total real ayat in this surah (excluding any leading Bismillah). */
     val ayahCount: Int get() = (verses.size - firstAyahIndex).coerceAtLeast(0)
 
-    fun rangeInfo(): SurahRangeInfo = SurahRangeInfo(id, verses.map { VerseNumber(it.number) })
+    fun rangeInfo(): SurahRangeInfo =
+        SurahRangeInfo(id, verses.map { VerseNumber(it.number) }, firstAyahIndex)
 }
 
 /**

@@ -45,7 +45,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,8 +65,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mutqin.core.azkar.TASBIH_GROUP
+import com.mutqin.core.tasbih.DhikrPhrase
 import com.mutqin.core.tasbih.TASBIH_PHRASES
 import com.mutqin.core.tasbih.VoiceDhikrCounter
+import com.mutqin.data.StoreHolder
 import com.mutqin.speech.SpeechEngineSelector
 import com.mutqin.ui.components.AppChip
 import com.mutqin.ui.components.PageScaffold
@@ -107,14 +111,34 @@ import kotlin.math.sin
  */
 @Composable
 fun TasbihScreen(onBack: () -> Unit) {
-    val phrases = TASBIH_PHRASES
-    val counts = remember { mutableStateListOf(0, 0, 0) }
-    var selectedIndex by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    val store = remember { StoreHolder.state(context) }
+
+    // The classical three, then anything the learner filed under Tasbih. Any
+    // dua in the app can be counted; the counter does not care whether the
+    // phrase is a classical dhikr or a supplication someone wanted to repeat.
+    val saved = remember(store.azkar) { store.azkar.inGroup(TASBIH_GROUP) }
+    val phrases = remember(saved) {
+        TASBIH_PHRASES + saved.map { entry ->
+            DhikrPhrase(
+                id = "saved:${entry.id}",
+                arabic = entry.arabic,
+                transliteration = entry.title,
+                meaning = entry.meaning,
+                target = 33,
+            )
+        }
+    }
+
+    // Counts are keyed by phrase id, not by position: adding a saved dua to the
+    // front of the list must not move SubhanAllah's beads onto it.
+    val counts = remember { mutableStateMapOf<String, Int>() }
+    var selectedId by rememberSaveable { mutableStateOf(TASBIH_PHRASES.first().id) }
+    val selectedIndex = phrases.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
     val selected = phrases[selectedIndex]
-    val count = counts[selectedIndex]
+    val count = counts[selected.id] ?: 0
     val complete = count >= selected.target
 
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val selection = remember(context) { SpeechEngineSelector(context).create() }
@@ -124,7 +148,7 @@ fun TasbihScreen(onBack: () -> Unit) {
     var voiceError by remember { mutableStateOf<String?>(null) }
 
     fun countOne() {
-        if (!complete) counts[selectedIndex] = count + 1
+        if (!complete) counts[selected.id] = count + 1
     }
 
     fun stopListening() {
@@ -145,7 +169,7 @@ fun TasbihScreen(onBack: () -> Unit) {
             return
         }
         if (!running.isAvailable) {
-            voiceError = "Mutqin AI's Arabic model is not installed. Set it up in " +
+            voiceError = "Mutqin's Arabic model is not installed. Set it up in " +
                 "More \u2192 Speech Engine, then come back."
             return
         }
@@ -159,10 +183,10 @@ fun TasbihScreen(onBack: () -> Unit) {
                     if (activeCounter.value !== counter) return@post
                     val added = counter.update(transcript)
                     if (added > 0) {
-                        val target = phrases[phraseIndex].target
-                        val next = (counts[phraseIndex] + added).coerceAtMost(target)
-                        counts[phraseIndex] = next
-                        if (next >= target) stopListening()
+                        val phrase = phrases[phraseIndex]
+                        val next = ((counts[phrase.id] ?: 0) + added).coerceAtMost(phrase.target)
+                        counts[phrase.id] = next
+                        if (next >= phrase.target) stopListening()
                     }
                 }
             },
@@ -244,13 +268,26 @@ fun TasbihScreen(onBack: () -> Unit) {
                             // session, otherwise the old phrase's words would
                             // be counted against the new one.
                             if (listening) stopListening()
-                            selectedIndex = index
+                            selectedId = phrases[index].id
                         },
                     )
                 }
             }
 
-            Spacer(Modifier.height(26.dp))
+            if (saved.isEmpty()) {
+                Text(
+                    text = "Any dua can be counted here: open Duas or Bookmarks and " +
+                        "choose Add to Tasbih.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = InkFaint,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                )
+            }
+
+            Spacer(Modifier.height(22.dp))
 
             Text(
                 text = selected.arabic,
@@ -299,7 +336,7 @@ fun TasbihScreen(onBack: () -> Unit) {
                 TextButton(
                     onClick = {
                         if (listening) stopListening()
-                        counts[selectedIndex] = 0
+                        counts[selected.id] = 0
                     },
                     enabled = count > 0,
                 ) {

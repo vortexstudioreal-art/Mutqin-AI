@@ -1,0 +1,852 @@
+/**
+ * Launch site — the minimal layer.
+ *
+ * `styles.css` carries the app's ink-and-parchment tokens and the shared
+ * controls. This file only overrides what the redesign changed: more air, a
+ * quieter palette, and the new demo, waitlist and dashboard layouts.
+ */
+
+:root {
+  --cream: #faf8f3;
+  --cream-deep: #f0ece2;
+  --ink: #171b21;
+  --ink-soft: #636a73;
+  --ink-faint: #9aa1aa;
+  --primary: #1b2b38;
+  --navy: #141d26;
+  --navy-deep: #0e151c;
+  --gold: #96793f;
+  --outline: #e6e1d5;
+  --radius: 16px;
+}
+
+body {
+  background: var(--cream);
+  font-size: 16.5px;
+  line-height: 1.65;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.02em;
+}
+
+/* ---------- chrome ---------- */
+.nav {
+  background: rgba(250, 248, 243, 0.82);
+  border-bottom: 1px solid rgba(230, 225, 213, 0.8);
+}
+.nav-inner {
+  height: 72px;
+}
+.nav-links {
+  gap: 1.6rem;
+}
+.nav-links a {
+  font-size: 0.9rem;
+}
+
+.footer {
+  border-top: 1px solid var(--outline);
+  margin-top: 4rem;
+}
+
+/* ---------- home ---------- */
+.home-hero {
+  padding: clamp(4rem, 11vw, 8rem) 0 clamp(3rem, 7vw, 5rem);
+  text-align: center;
+}
+.home-hero-inner {
+  max-width: 760px;
+  display: grid;
+  gap: 1.15rem;
+  justify-items: center;
+}
+.home-hero h1 {
+  font-size: clamp(2.4rem, 6vw, 4.1rem);
+  font-weight: 500;
+  line-height: 1.08;
+}
+.home-lede {
+  color: var(--ink-soft);
+  font-size: clamp(1rem, 1.6vw, 1.13rem);
+  max-width: 48ch;
+}
+.home-hero .cta-row {
+  margin-top: 0.6rem;
+}
+
+.home-ayah {
+  margin-top: clamp(2.5rem, 6vw, 4.5rem);
+  padding: 2.2rem 1.5rem;
+  border: 1px solid var(--outline);
+  border-radius: 22px;
+  background: #fffdf9;
+  text-align: center;
+  max-width: 680px;
+}
+.home-ayah-ar {
+  font-family: 'Amiri Quran', var(--display);
+  font-size: clamp(1.7rem, 4.4vw, 2.5rem);
+  line-height: 1.9;
+  margin-bottom: 0.7rem;
+  color: var(--primary);
+}
+
+.section {
+  padding: clamp(3rem, 7vw, 5.5rem) 0;
+}
+.section-head {
+  max-width: 620px;
+  margin-bottom: clamp(1.8rem, 4vw, 2.8rem);
+}
+.section-head h2 {
+  font-size: clamp(1.6rem, 3.4vw, 2.4rem);
+  font-weight: 500;
+}
+
+.home-features .feature-min-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  background: var(--outline);
+  border: 1px solid var(--outline);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.feature-min {
+  background: #fffdf9;
+  padding: 1.9rem 1.5rem;
+  display: grid;
+  gap: 0.55rem;
+  align-content: start;
+}
+.feature-step {
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  color: var(--gold);
+  font-weight: 700;
+}
+.feature-min h3 {
+  font-size: 1.12rem;
+}
+.feature-min p {
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .home-features .feature-min-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .home-features .feature-min-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.home-demo-band {
+  background: #fffdf9;
+  border-block: 1px solid var(--outline);
+}
+.home-demo-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  flex-wrap: wrap;
+}
+.home-demo-inner h2 {
+  font-weight: 500;
+}
+
+.waitlist-section {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: clamp(2rem, 5vw, 4rem);
+  align-items: start;
+  max-width: 940px;
+}
+.waitlist-copy h2 {
+  font-weight: 500;
+  margin-bottom: 0.9rem;
+}
+@media (max-width: 800px) {
+  .waitlist-section {
+    grid-template-columns: 1fr;
+  }
+}
+
+.waitlist-page {
+  padding-top: clamp(3rem, 8vw, 5rem);
+}
+.waitlist-page-inner {
+  max-width: 560px;
+  display: grid;
+  gap: 1rem;
+}
+.waitlist-page-inner h1 {
+  font-size: clamp(2rem, 4.6vw, 2.9rem);
+  font-weight: 500;
+}
+
+.waitlist-card {
+  background: #fff;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius);
+  padding: clamp(1.4rem, 3vw, 2rem);
+  box-shadow: 0 20px 50px -40px rgba(23, 27, 33, 0.5);
+}
+
+.waitlist-form {
+  display: grid;
+  gap: 0.9rem;
+}
+.waitlist-fields {
+  display: grid;
+  gap: 0.9rem;
+}
+.waitlist-form .check {
+  margin: 0.1rem 0 0.2rem;
+}
+.waitlist-done {
+  display: grid;
+  gap: 0.6rem;
+}
+.waitlist-done h2 {
+  font-size: 1.5rem;
+  font-weight: 500;
+}
+.waitlist-note-ok {
+  color: var(--green);
+}
+
+/* ---------- demo ---------- */
+.demo-page {
+  padding: clamp(1.4rem, 4vw, 2.6rem) 0 clamp(3rem, 7vw, 5rem);
+}
+.demo-container {
+  max-width: 780px;
+}
+.demo-head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-bottom: 1.4rem;
+}
+.demo-head .tiny {
+  margin-left: auto;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.demo-head .btn-quiet {
+  margin-left: 0.4rem;
+}
+
+.stage-rail {
+  display: flex;
+  gap: 0.4rem;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.6rem;
+  flex-wrap: wrap;
+}
+.stage-rail li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--ink-faint);
+  padding: 0.35rem 0.75rem 0.35rem 0.35rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+.stage-rail li.active {
+  color: var(--ink);
+  border-color: var(--outline);
+  background: #fff;
+}
+.stage-rail li.done {
+  color: var(--ink-soft);
+}
+.stage-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  border: 1px solid var(--outline);
+  background: #fff;
+}
+.stage-rail li.active .stage-dot {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+.stage-rail li.done .stage-dot {
+  background: var(--green-bg);
+  border-color: #c8ded2;
+  color: var(--green);
+}
+
+.demo-card {
+  background: #fffdf9;
+  border: 1px solid var(--outline);
+  border-radius: 22px;
+  padding: clamp(1.2rem, 3.5vw, 2.2rem);
+  box-shadow: 0 30px 70px -60px rgba(23, 27, 33, 0.6);
+}
+.demo-tip {
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+  text-align: center;
+  margin-bottom: 1.4rem;
+}
+
+.demo-ayahs {
+  display: grid;
+  gap: 1.1rem;
+  padding: 1rem 0 1.4rem;
+}
+.demo-ayah {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.demo-ayah.playing {
+  background: var(--gold-wash);
+  border-color: #e6d9bc;
+}
+.demo-ayah-text {
+  font-family: 'Amiri Quran', var(--display);
+  font-size: clamp(1.45rem, 4vw, 2rem);
+  line-height: 2.15;
+  flex: 1;
+}
+.demo-ayah-no {
+  flex: 0 0 auto;
+  font-size: 0.72rem;
+  color: var(--gold);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  width: 1.6rem;
+  height: 1.6rem;
+  display: grid;
+  place-items: center;
+  margin-top: 0.7rem;
+}
+.demo-word {
+  border-radius: 6px;
+  padding: 0 0.05em;
+}
+.word-blank {
+  display: inline-block;
+  border-bottom: 2px dotted #beb5a2;
+  height: 1em;
+  margin: 0 0.18em;
+  vertical-align: baseline;
+}
+.heard-matched {
+  background: var(--green-bg);
+  box-shadow: 0 0 0 2px var(--green-bg);
+}
+.heard-unclear {
+  background: var(--amber-bg);
+  box-shadow: 0 0 0 2px var(--amber-bg);
+}
+.heard-not-heard {
+  background: var(--red-bg);
+  box-shadow: 0 0 0 2px var(--red-bg);
+  text-decoration: line-through;
+  text-decoration-color: rgba(191, 63, 53, 0.5);
+}
+
+/* The word the recogniser is on right now, while the visitor recites. */
+.demo-word.live-current {
+  background: var(--gold-wash);
+  box-shadow: 0 0 0 3px var(--gold-wash);
+  color: var(--navy);
+}
+/* The hidden word the visitor is about to reach, so the eye has somewhere to go. */
+.word-blank.live-next {
+  border-bottom-color: var(--gold);
+  animation: live-pulse 1.1s ease-in-out infinite;
+}
+@keyframes live-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .word-blank.live-next {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+.listen-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+  padding-bottom: 0.4rem;
+}
+.listen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--outline);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.listen-btn:hover {
+  border-color: #cfc7b6;
+}
+.listen-btn.playing {
+  border-color: #e6d9bc;
+  background: var(--gold-wash);
+}
+
+/* The ayah the visitor is reciting right now. */
+.demo-ayah.live {
+  border-color: #eadfc7;
+  background: var(--gold-wash);
+}
+
+.mic-row {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  padding: 0.8rem 0 0.4rem;
+  text-align: center;
+}
+.mic-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.5rem 1.4rem 0.5rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--outline);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mic-disc {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--primary);
+  color: #fff;
+}
+.mic-cta-live .mic-disc {
+  background: var(--red);
+}
+.stop-square {
+  width: 15px;
+  height: 15px;
+  border-radius: 3px;
+  background: #fff;
+}
+.demo-working {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+}
+.spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid var(--outline);
+  border-top-color: var(--primary);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.review-line {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.2rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--outline);
+}
+
+.demo-actions {
+  margin-top: 1.2rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 48px;
+}
+
+.conversion {
+  background: #fffdf9;
+  border: 1px solid var(--outline);
+  border-radius: 24px;
+  padding: clamp(1.6rem, 4vw, 2.8rem);
+  display: grid;
+  gap: 0.9rem;
+  text-align: center;
+}
+.conversion h1 {
+  font-size: clamp(1.7rem, 4.2vw, 2.5rem);
+  font-weight: 500;
+  max-width: 22ch;
+  margin-inline: auto;
+}
+/* The ustaz's word on the completion screen: a teacher, not a banner. */
+.ustaz {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.95rem;
+  align-items: start;
+  text-align: left;
+  background: var(--gold-wash);
+  border: 1px solid #e6d9bc;
+  border-radius: 18px;
+  padding: 1.1rem 1.2rem;
+}
+.ustaz-mark {
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border: 1px solid #e6d9bc;
+  color: var(--gold);
+  font-family: 'Amiri Quran', var(--display);
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.ustaz-says {
+  margin-top: 0.35rem;
+  font-size: 0.95rem;
+  line-height: 1.65;
+  color: var(--ink);
+}
+.ustaz-says + .ustaz-says {
+  margin-top: 0.6rem;
+}
+@media (max-width: 520px) {
+  .ustaz {
+    grid-template-columns: 1fr;
+  }
+}
+
+.conversion-grid {
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
+  gap: 1.6rem;
+  text-align: left;
+  margin-top: 1.2rem;
+  align-items: start;
+}
+.conversion-note {
+  display: grid;
+  gap: 0.8rem;
+  align-content: start;
+}
+@media (max-width: 760px) {
+  .conversion-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- admin ---------- */
+.admin-login {
+  min-height: 70vh;
+  display: grid;
+  place-items: center;
+  padding: 3rem 1rem;
+}
+.admin-login-card {
+  width: min(420px, 100%);
+  background: #fff;
+  border: 1px solid var(--outline);
+  border-radius: 20px;
+  padding: 2rem;
+  display: grid;
+  gap: 0.75rem;
+  box-shadow: 0 30px 60px -50px rgba(23, 27, 33, 0.55);
+}
+.admin-login-card h1 {
+  font-size: 1.5rem;
+  font-weight: 500;
+}
+.admin-login-card form {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 0.4rem;
+}
+
+.admin-page {
+  padding: clamp(1.8rem, 4vw, 3rem) 0 4rem;
+}
+.admin-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.4rem;
+}
+.admin-head h1 {
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+  font-weight: 500;
+}
+.admin-head-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+.admin-page h2 {
+  font-size: 1.15rem;
+  margin-bottom: 0.9rem;
+}
+
+.range-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 1.4rem;
+}
+.range-tab {
+  border: 1px solid var(--outline);
+  background: transparent;
+  border-radius: 999px;
+  padding: 0.45rem 0.95rem;
+  font: inherit;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.range-tab.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.range-dates {
+  display: inline-flex;
+  gap: 0.4rem;
+  margin-left: 0.4rem;
+}
+.range-dates .input {
+  min-height: 38px;
+  width: auto;
+  padding: 0 0.6rem;
+  font-size: 0.82rem;
+}
+
+.admin-metrics {
+  grid-template-columns: repeat(4, 1fr);
+}
+@media (max-width: 900px) {
+  .admin-metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.admin-row {
+  margin-top: 1rem;
+  align-items: start;
+}
+
+.funnel-table {
+  display: grid;
+  gap: 0.15rem;
+}
+.funnel-table-head,
+.funnel-table-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) 5rem 5.5rem 6rem 5rem;
+  gap: 0.6rem;
+  align-items: center;
+  font-size: 0.82rem;
+  padding: 0.55rem 0;
+}
+.funnel-table-head {
+  color: var(--ink-faint);
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  border-bottom: 1px solid var(--outline);
+  padding-bottom: 0.4rem;
+}
+.funnel-table-row {
+  border-bottom: 1px solid #f1ece1;
+}
+.funnel-name {
+  font-weight: 600;
+}
+.funnel-table-row .drop {
+  color: var(--red);
+  font-variant-numeric: tabular-nums;
+}
+.funnel-track {
+  grid-column: 1 / -1;
+  height: 4px;
+  background: #f0ece2;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.funnel-track span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  border-radius: 999px;
+}
+
+.stage-stat {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr 2.5rem 3.5rem;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.82rem;
+  padding: 0.28rem 0;
+}
+.stage-stat .tiny {
+  text-align: right;
+}
+.subhead {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--ink-faint);
+  margin: 0.9rem 0 0.5rem;
+}
+
+.breakdown {
+  display: grid;
+  gap: 0.55rem;
+}
+.breakdown h3 {
+  font-size: 0.9rem;
+}
+.breakdown-row {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr 2.2rem;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.8rem;
+}
+.breakdown-label {
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 150px;
+  padding-top: 0.4rem;
+}
+.bar-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  height: 100%;
+  gap: 0.35rem;
+}
+.bar-pair {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  min-height: 0;
+}
+.bar {
+  flex: 1;
+  max-width: 14px;
+  min-height: 0;
+  border-radius: 3px 3px 0 0;
+}
+.bar-visitors {
+  background: var(--primary);
+}
+.bar-completes {
+  background: var(--gold);
+}
+.bar-label {
+  font-size: 0.6rem;
+  color: var(--ink-faint);
+  white-space: nowrap;
+}
+
+.waitlist-tools {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.waitlist-tools .input {
+  min-height: 40px;
+  width: 220px;
+  font-size: 0.85rem;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+.admin-table {
+  font-size: 0.78rem;
+}
+.admin-table th {
+  white-space: nowrap;
+}
+.admin-table td {
+  white-space: nowrap;
+}
+.admin-footnote {
+  margin-top: 1.2rem;
+}
+
+@media (max-width: 700px) {
+  .funnel-table-head {
+    display: none;
+  }
+  .funnel-table-row {
+    grid-template-columns: 1fr auto auto;
+    row-gap: 0.2rem;
+  }
+  .funnel-table-row .muted,
+  .funnel-table-row .drop {
+    font-size: 0.74rem;
+  }
+  .funnel-track {
+    grid-column: 1 / -1;
+  }
+}

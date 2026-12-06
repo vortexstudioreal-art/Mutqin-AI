@@ -27,6 +27,31 @@ data class SurahAlignment(
     val currentWordIdx: Int,
 )
 
+/**
+ * Memoised word splits and phonemes for the aligner's hot path.
+ *
+ * `alignSurah` rebuilt the flat lattice from scratch on every transcript
+ * update: splitting and normalising every word of the surah, several times a
+ * second. The results depend only on the text, so they are cached. This is a
+ * pure memo — the alignment it produces is byte-for-byte the same.
+ */
+private object WordCache {
+    private val splits = object : LinkedHashMap<String, List<String>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?) =
+            size > 1_024
+    }
+    private val norms = object : LinkedHashMap<String, String>(1_024, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) =
+            size > 8_192
+    }
+
+    @Synchronized
+    fun split(text: String): List<String> = splits.getOrPut(text) { splitVerseWords(text) }
+
+    @Synchronized
+    fun norm(word: String): String = norms.getOrPut(word) { phonemicNormalize(word) }
+}
+
 data class SurahAlignOptions(
     /** `"correctNorm|spokenNorm"` pairs a teacher has explicitly accepted. */
     val acceptedPairs: Set<String> = emptySet(),
@@ -65,9 +90,9 @@ fun alignSurah(
     val ownerWord = ArrayList<Int>()
 
     surah.verses.forEachIndexed { vi, verse ->
-        splitVerseWords(verse.text).forEachIndexed { wi, word ->
+        WordCache.split(verse.text).forEachIndexed { wi, word ->
             flatOriginal.add(word)
-            flatNorm.add(phonemicNormalize(word))
+            flatNorm.add(WordCache.norm(word))
             ownerVerse.add(vi)
             ownerWord.add(wi)
         }
@@ -86,13 +111,13 @@ fun alignSurah(
 
     // ---- Empty per-verse output skeletons ----
     val verseStatuses: Array<Array<WordStatus>> = Array(surah.verses.size) { vi ->
-        Array(splitVerseWords(surah.verses[vi].text).size) { WordStatus.DEFAULT }
+        Array(WordCache.split(surah.verses[vi].text).size) { WordStatus.DEFAULT }
     }
     val alignedSpokenNorm: Array<Array<String?>> = Array(surah.verses.size) { vi ->
-        arrayOfNulls(splitVerseWords(surah.verses[vi].text).size)
+        arrayOfNulls(WordCache.split(surah.verses[vi].text).size)
     }
     val confidences: Array<DoubleArray> = Array(surah.verses.size) { vi ->
-        DoubleArray(splitVerseWords(surah.verses[vi].text).size)
+        DoubleArray(WordCache.split(surah.verses[vi].text).size)
     }
 
     val spokenNorm = phonemicNormalize(spoken)

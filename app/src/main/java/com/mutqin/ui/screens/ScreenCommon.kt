@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -48,17 +49,21 @@ import com.mutqin.core.tajweed.ScriptTajweed
 import com.mutqin.ui.theme.CorrectGreen
 import com.mutqin.ui.theme.Gold
 import com.mutqin.ui.theme.GoldDeep
+import com.mutqin.ui.theme.GoldWash
 import com.mutqin.ui.theme.PrimarySoft
 import com.mutqin.ui.theme.Ink
 import com.mutqin.ui.theme.InkSoft
 import com.mutqin.ui.theme.MistakeText
 import com.mutqin.ui.theme.QuranFont
-import com.mutqin.ui.theme.QuranTextStyle
 import com.mutqin.ui.theme.TajweedGhunnah
 import com.mutqin.ui.theme.TajweedMadd
 import com.mutqin.ui.theme.TajweedQalqalah
 import com.mutqin.ui.theme.WeakText
+import com.mutqin.ui.theme.scaledQuranStyle
 import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 internal val WHITESPACE = Regex("\\s+")
 
@@ -141,7 +146,7 @@ internal val NAV_BAR_CLEARANCE = 108.dp
  * which is drawn, not shaped — has to be reserved explicitly. Slightly wider
  * than the circle itself, because the print leaves a hair of air around it.
  */
-internal const val AYAH_MEDALLION_EM = 1.2f
+internal const val AYAH_MEDALLION_EM = 1.5f
 
 /**
  * Ayah numbers in Arabic-Indic digits (١٢٣), not Latin (123).
@@ -190,7 +195,7 @@ internal fun BismillahHeader(surah: Surah, modifier: Modifier = Modifier) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Text(
                 text = surah.verses.first().text,
-                style = QuranTextStyle,
+                style = scaledQuranStyle(),
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(top = 4.dp),
@@ -209,14 +214,18 @@ internal fun Surah.ayahIndices(): List<Int> =
     verses.indices.filterNot { isBismillah(it) }
 
 /**
- * A printed ayah number: Arabic-Indic digits inside a brass ring.
+ * A printed ayah number: Arabic-Indic digits inside a brass rosette.
  *
  * The printed mushaf uses U+06DD, an *enclosing* mark the shaper is supposed to
  * wrap around the digits before it. Android does not do that reliably — some
  * devices drop the glyph entirely, leaving the empty circle the user saw — so
- * the ring is drawn with [Canvas] and the digits are a separate `Text`. That is
- * deterministic on every device and in both themes: the ring is brass, the
- * number is the deeper brass that stays legible on parchment and on night-oil.
+ * the ornament is drawn with [Canvas] and the digits are a separate `Text`.
+ *
+ * A rosette rather than a plain ring: eight brass petals around a washed disc,
+ * with a darker inner rule, is the shape the Madinah print actually uses. A thin
+ * circle read as a UI badge; the petals read as part of the page. Both themes
+ * work because the disc uses the palette's warm wash, which is cream by day and
+ * a dark umber at night.
  */
 @Composable
 internal fun AyahNumberMedallion(
@@ -224,29 +233,42 @@ internal fun AyahNumberMedallion(
     diameter: TextUnit,
     modifier: Modifier = Modifier,
 ) {
-    val ring = Gold
-    val digitColor = GoldDeep
+    val petal = Gold
+    val rule = GoldDeep
+    val disc = GoldWash
     val boxSize = with(LocalDensity.current) { diameter.toDp() }
     Box(
         modifier = modifier.size(boxSize),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val stroke = size.minDimension * 0.08f
+            val d = size.minDimension
+            val centre = Offset(size.width / 2f, size.height / 2f)
+            // A single clean ring. The eight drawn petals read as a broken,
+            // dotted circle at page size on a phone, which is what the reader
+            // reported; the print's ornament is a plain ruled disc.
+            drawCircle(color = disc, radius = d * 0.46f, center = centre)
             drawCircle(
-                color = ring,
-                radius = (size.minDimension - stroke) / 2f,
-                style = Stroke(width = stroke),
+                color = petal.copy(alpha = 0.55f),
+                radius = d * 0.46f,
+                center = centre,
+                style = Stroke(width = d * 0.05f),
+            )
+            drawCircle(
+                color = rule,
+                radius = d * 0.385f,
+                center = centre,
+                style = Stroke(width = d * 0.035f),
             )
         }
         Text(
             text = toArabicDigits(number),
             style = TextStyle(
                 fontFamily = QuranFont,
-                fontSize = diameter * 0.46f,
+                fontSize = diameter * 0.62f,
                 lineHeight = diameter,
-                fontWeight = FontWeight.Medium,
-                color = digitColor,
+                fontWeight = FontWeight.SemiBold,
+                color = rule,
             ),
             maxLines = 1,
         )
@@ -262,7 +284,7 @@ internal fun AyahNumberMedallion(
 @Composable
 private fun AyahEndOrnament(number: Int) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        AyahNumberMedallion(number = number, diameter = 25.sp)
+        AyahNumberMedallion(number = number, diameter = 31.sp)
     }
 }
 
@@ -274,8 +296,8 @@ internal fun ayahInlineContent(surah: Surah): Map<String, InlineTextContent> =
     surah.verses.indices.associate { verseIdx ->
         ayahMarkerId(verseIdx) to InlineTextContent(
             Placeholder(
-                width = 34.sp,
-                height = 30.sp,
+                width = 42.sp,
+                height = 38.sp,
                 placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
             ),
         ) { AyahEndOrnament(surah.realAyahOf(verseIdx)) }
@@ -296,7 +318,7 @@ internal fun AyahText(
     BasicText(
         text = text,
         modifier = modifier,
-        style = QuranTextStyle.copy(textAlign = TextAlign.Start),
+        style = scaledQuranStyle().copy(textAlign = TextAlign.Start),
         inlineContent = inlineContent,
     )
 }

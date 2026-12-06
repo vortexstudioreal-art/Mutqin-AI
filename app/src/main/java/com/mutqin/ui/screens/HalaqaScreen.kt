@@ -48,6 +48,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -70,6 +71,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import com.mutqin.core.ajr.AJR_PER_AYAH
 import com.mutqin.core.ajr.weekEnd
@@ -161,9 +164,19 @@ fun HalaqaScreen(onAccount: () -> Unit) {
         loadError = null
         try {
             circles = api.listCircles()
+            // Keep the last successful answer. Halaqa is read on trains and in
+            // basements, and a cold open with no signal used to show an error
+            // with no way into a circle the learner had already joined.
+            circles?.let { HalaqaCache.saveCircles(context, it) }
             pendingSync = HalaqaSync.pendingCount(context)
         } catch (e: Exception) {
-            loadError = e.message ?: "Could not load your circles."
+            val cached = HalaqaCache.circles(context)
+            if (cached != null) {
+                circles = cached
+                loadError = null
+            } else {
+                loadError = e.message ?: "Could not load your circles."
+            }
         } finally {
             refreshing = false
         }
@@ -187,6 +200,10 @@ fun HalaqaScreen(onAccount: () -> Unit) {
         HalaqaAudioQueue.flushNow(context)
         pendingSync = HalaqaSync.pendingCount(context)
         syncTick++
+        // Re-read after the queue drains: a recording made offline is only
+        // visible in the circle once it has been sent, and the learner who just
+        // came back online is looking at this screen.
+        loadCircles()
     }
 
     // A `mutqin://halaqa/join` link stays parked until there is a session, so a
@@ -1239,18 +1256,37 @@ private fun CircleDetailView(
         )
     }
 
-    if (reciting != null) {
-        HalaqaReciteScreen(
-            sitting = reciting!!,
-            onDismiss = { reciting = null },
-            onQueued = {
-                pendingAudio = HalaqaAudioQueue.pending(context).count {
-                    it.halaqahId == circle.circle.id
-                }
-                onNotice("Recording saved. It sends when you are online.")
-                reloadKey++
-            },
-        )
+    val recitingNow = reciting
+    if (recitingNow != null) {
+        // Full screen, over the navigation bar. A learner reciting a page to the
+        // halaqa should see the page and nothing else; hosting it in a full-bleed
+        // Dialog does that without a second destination (and without the Halaqa
+        // header showing underneath it).
+        Dialog(
+            onDismissRequest = {},
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false,
+            ),
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.background,
+            ) {
+                HalaqaReciteScreen(
+                    sitting = recitingNow,
+                    onDismiss = { reciting = null },
+                    onQueued = {
+                        pendingAudio = HalaqaAudioQueue.pending(context).count {
+                            it.halaqahId == circle.circle.id
+                        }
+                        onNotice("Recording saved. It sends when you are online.")
+                        reloadKey++
+                    },
+                )
+            }
+        }
     }
 
     val markingNow = marking
@@ -2024,7 +2060,7 @@ private fun InviteDialog(
                     )
                     Text(
                         text = "Share the code, or send the link below. The link opens " +
-                            "Mutqin AI straight on the join screen.",
+                            "Mutqin straight on the join screen.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = InkSoft,
                     )
@@ -2466,7 +2502,7 @@ private fun copyToClipboard(context: Context, code: String) {
 
 private fun shareInvite(context: Context, code: String) {
     val link = "mutqin://halaqa/join?code=$code"
-    val text = "Join my Halaqa on Mutqin AI: $link"
+    val text = "Join my Halaqa on Mutqin: $link"
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)

@@ -1,5 +1,12 @@
 package com.mutqin.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,22 +33,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mutqin.audio.AudioStore
 import com.mutqin.audio.AudioStoreHolder
 import com.mutqin.audio.PlayingAyah
 import com.mutqin.audio.QuranAudioPlayer
 import com.mutqin.audio.rememberAudioPlayer
+import com.mutqin.core.azkar.AzkarKind
 import com.mutqin.core.goal.QuranGoal
 import com.mutqin.core.quran.MushafViewMode
 import com.mutqin.core.quran.QuranPages
+import com.mutqin.core.quran.QuranTransliteration
 import com.mutqin.core.quran.Surah
 import com.mutqin.core.quran.bundledSurahs
-import com.mutqin.core.recite.WordStatus
 import com.mutqin.data.StoreHolder
 import com.mutqin.ui.theme.Cream
 import com.mutqin.ui.theme.InkFaint
 import com.mutqin.ui.theme.Primary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * One printed page of a surah: its number and the ayat it carries.
@@ -70,11 +80,16 @@ internal fun Surah.mushafPages(): List<MushafPage> =
  * A tap opens the ayah sheet (bookmark, tafsir, transliteration). A double tap
  * moves the qari to that ayah. The reciter bar under the page is one row, because
  * a page of Quran deserves the height more than a console does.
+ *
+ * A page turn is animated and always reports the folio, so a swipe reads as a
+ * turn rather than as text that silently changed.
  */
 @Composable
 fun QuranReadScreen(
     surahId: Int,
     goalId: String? = null,
+    /** Open on this ayah rather than the first page. Null means "the start". */
+    initialAyah: Int? = null,
     onBack: () -> Unit,
 ) {
     val surahs = remember { bundledSurahs }
@@ -91,81 +106,60 @@ fun QuranReadScreen(
     val audioStore = remember(context) { AudioStoreHolder.get(context) }
     val player = rememberAudioPlayer()
 
-    // A goal keeps the reader honest: the banner knows the range, the mic knows
-    // the text, and progress is written only for ayat the aligner actually
-    // heard. Opening the reader without a goal leaves it silent, as before.
+    // The goal only decides where the reader opens. Reading itself is not a
+    // graded pass: the mic lived here and turned a page of Quran into a test.
     val goal: QuranGoal? = remember(goalId, store.goalRevision) {
         goalId?.let { store.goalById(it) }
-    }
-    val goalReciter = if (goal != null) rememberSurahReciter(surah) else null
-    val goalState = goalReciter?.let { reciter ->
-        val state by reciter.vm.state.collectAsStateWithLifecycle()
-        state
     }
 
     val colors = ayahTextColors()
 
     val pages = remember(surah) { surah.mushafPages() }
     val goalFirstAyah = remember(goal) { goal?.ayat()?.firstOrNull() }
-    val entryPage = remember(pages, surah, goalFirstAyah) {
-        if (goalFirstAyah == null || goalFirstAyah.first != surah.id) {
+    val entryPage = remember(pages, surah, goalFirstAyah, initialAyah) {
+        // An explicit ayah wins over a goal's first ayah: the learner followed a
+        // reference from Memmu and expects that verse, not the goal's start.
+        val target = when {
+            initialAyah != null && initialAyah > 0 -> initialAyah
+            goalFirstAyah != null && goalFirstAyah.first == surah.id -> goalFirstAyah.second
+            else -> null
+        }
+        if (target == null) {
             0
         } else {
             pages.indexOfFirst { page ->
-                page.verseIndices.any { surah.realAyahOf(it) == goalFirstAyah.second }
+                page.verseIndices.any { surah.realAyahOf(it) == target }
             }.coerceAtLeast(0)
         }
     }
-    var pageIndex by rememberSaveable(goalId) { mutableIntStateOf(entryPage) }
+
+    // Keyed on the surah as well as the entry: a reader that reused the previous
+    // surah's page index opened "An-Nas" on its last page, which is the "it takes
+    // you to the end of the surah" bug. A new surah always starts where its own
+    // route or goal says.
+    var pageIndex by rememberSaveable(surahId, initialAyah, goalId) {
+        mutableIntStateOf(entryPage)
+    }
     val safeIndex = pageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
     val page = pages.getOrNull(safeIndex)
 
     val previousSurah = remember(currentId) { surahs.firstOrNull { it.id == currentId - 1 } }
     val nextSurah = remember(currentId) { surahs.firstOrNull { it.id == currentId + 1 } }
 
-    /**
-     * Write the ayat the aligner finished before the session is thrown away.
-     *
-     * A word marked CORRECT or WEAK is a word the recogniser heard; an ayah is
-     * credited only when every one of its words reached one of those states.
-     * `recordGoalRecitation` intersects with the goal's own range, so reciting
-     * an ayah just outside the goal cannot inflate its progress.
-     */
-    fun finishGoalPass() {
-        val reciter = goalReciter ?: return
-        val statuses = reciter.vm.state.value.wordStatuses
-        statuses.forEachIndexed { verseIdx, words ->
-            if (words.isEmpty()) return@forEachIndexed
-            val heard = words.all { it == WordStatus.CORRECT || it == WordStatus.WEAK }
-            if (!heard) return@forEachIndexed
-            val ayah = surah.realAyahOf(verseIdx)
-            store.recordGoalRecitation(surah.id, ayah, ayah)
-        }
-    }
-
     fun openSurah(target: Surah, atPage: Int) {
-        finishGoalPass()
-        goalReciter?.vm?.pauseReciting()
+        player.stop()
         currentId = target.id
         pageIndex = atPage.coerceAtLeast(0)
     }
 
-    val micGate = rememberMicGate(
-        onGranted = { goalReciter?.vm?.toggle() },
-        onDenied = { goalReciter?.vm?.reportPermissionDenied() },
-    )
+    // The pass is not recorded from this screen: without a mic there is nothing
+    // heard to record, and crediting a page the learner merely looked at would
+    // be a lie.
 
-    // The pass is written when the mic closes, not while it is open: a word can
-    // be revised by the decoder, and crediting every intermediate state would
-    // let a hesitation mark an ayah that the learner then recited correctly.
-    LaunchedEffect(goalState?.isReciting) {
-        if (goalState?.isReciting == false) finishGoalPass()
-    }
-
-    // Leaving the screen must close the microphone. A recogniser still listening
-    // behind a popped screen is a privacy bug, not a stale view.
-    androidx.compose.runtime.DisposableEffect(goalReciter) {
-        onDispose { runCatching { goalReciter?.vm?.pauseReciting() } }
+    // Leaving the screen must stop the reciter. Audio still playing behind a
+    // popped screen is a privacy and battery bug, not a stale view.
+    androidx.compose.runtime.DisposableEffect(player) {
+        onDispose { runCatching { player.stop() } }
     }
 
     // A page turn is also a surah turn at the ends of a surah: the Madinah print
@@ -215,6 +209,7 @@ fun QuranReadScreen(
     var loop by rememberSaveable(surahId) { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     var sheetVerse by remember { mutableStateOf<Int?>(null) }
+    var azkarVerse by remember { mutableStateOf<Int?>(null) }
 
     fun playPage(from: Int? = null) {
         val indices = page?.verseIndices.orEmpty()
@@ -230,35 +225,19 @@ fun QuranReadScreen(
         if (player.playing != null) player.stop()
     }
 
+    // Unpack the next page while this one is being read. The parse is the
+    // expensive half of a turn, and doing it before the swipe is what makes the
+    // turn feel immediate.
+    LaunchedEffect(currentId, safeIndex, pages) {
+        val next = pages.getOrNull(safeIndex + 1) ?: return@LaunchedEffect
+        withContext(Dispatchers.Default) { warmMushafPage(context, next.number) }
+    }
+
     Column(
         Modifier
             .fillMaxSize()
             .background(Cream),
     ) {
-        if (goal != null) {
-            GoalRecitationBar(
-                goal = goal,
-                isReciting = goalState?.isReciting == true,
-                available = goalReciter?.available == true,
-                warning = goalReciter?.warning ?: goalState?.error,
-                onMic = micGate,
-            )
-        }
-
-        val followedVerseIdx = if (goalState?.isReciting == true) goalState.currentVerseIdx else -1
-        val followedWords = remember(goalState?.wordStatuses, followedVerseIdx) {
-            if (followedVerseIdx < 0) {
-                emptySet()
-            } else {
-                goalState?.wordStatuses?.getOrNull(followedVerseIdx)
-                    ?.mapIndexedNotNull { wordIdx, status ->
-                        if (status != WordStatus.DEFAULT) wordIdx else null
-                    }
-                    ?.toSet()
-                    .orEmpty()
-            }
-        }
-
         // The page owns the screen. No header and no title row: the printed
         // running head inside the plate already names the surah and the juz, and
         // the floating disc below is the only chrome the reader needs.
@@ -272,6 +251,7 @@ fun QuranReadScreen(
                     player = player,
                     onToggleBookmark = { ayah -> store.toggleBookmark(surah.id, ayah) },
                     isBookmarked = { ayah -> store.isBookmarked(surah.id, ayah) },
+                    initialAyah = initialAyah,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
@@ -282,45 +262,54 @@ fun QuranReadScreen(
                             .fillMaxWidth()
                             .then(pageSwipe),
                     ) {
-                        if (page != null) {
-                            MushafPageView(
-                                surah = surah,
-                                page = page,
-                                statuses = null,
-                                currentVerseIdx = if (goalState?.isReciting == true) {
-                                    goalState.currentVerseIdx
-                                } else {
-                                    -1
-                                },
-                                breathOn = goal == null || goalState?.isReciting == true,
-                                colors = colors,
-                                tajweed = store.tajweed,
-                                playingIdx = playingIdx,
-                                qariWord = qariWord,
-                                onTapAyah = { sheetVerse = it },
-                                onDoubleTapAyah = { playPage(from = it) },
-                                followedVerseIdx = followedVerseIdx,
-                                followedWords = followedWords,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                        AnimatedContent(
+                            targetState = page,
+                            transitionSpec = {
+                                // Forward in an RTL book means the new page comes
+                                // from the left; the reverse is the previous leaf.
+                                val forward = (targetState?.number ?: 0) >=
+                                    (initialState?.number ?: 0)
+                                (slideInHorizontally(tween(220)) { width ->
+                                    if (forward) width else -width
+                                } + fadeIn(tween(180))) togetherWith
+                                    (slideOutHorizontally(tween(220)) { width ->
+                                        if (forward) -width else width
+                                    } + fadeOut(tween(180)))
+                            },
+                            label = "mushaf-page",
+                        ) { shown ->
+                            if (shown != null) {
+                                MushafPageView(
+                                    surah = surah,
+                                    page = shown,
+                                    statuses = null,
+                                    currentVerseIdx = -1,
+                                    breathOn = true,
+                                    colors = colors,
+                                    tajweed = store.tajweed,
+                                    playingIdx = playingIdx,
+                                    qariWord = qariWord,
+                                    onTapAyah = { sheetVerse = it },
+                                    onDoubleTapAyah = { playPage(from = it) },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
 
                     PageTurnBar(
                         pageNumber = safeIndex + 1,
                         pageCount = pages.size,
+                        folio = page?.number,
                         onPrevious = { if (safeIndex > 0) pageIndex = safeIndex - 1 },
                         onNext = { if (safeIndex < pages.lastIndex) pageIndex = safeIndex + 1 },
-                        nextSurahName = nextSurah?.name,
-                        onNextSurah = nextSurah?.let { target -> { openSurah(target, 0) } },
                     )
                 }
             }
 
             ReaderExit(
                 onBack = {
-                    finishGoalPass()
-                    goalReciter?.vm?.pauseReciting()
+                    player.stop()
                     onBack()
                 },
                 modifier = Modifier
@@ -361,6 +350,8 @@ fun QuranReadScreen(
             },
             viewMode = store.viewMode,
             onViewMode = store::changeViewMode,
+            textSize = store.quranTextSize,
+            onTextSize = store::changeQuranTextSize,
             showDownload = !complete,
             downloading = download?.running == true,
             onDownload = { audioStore.download(surah) },
@@ -392,7 +383,38 @@ fun QuranReadScreen(
                 }
             },
             onDownload = { audioStore.download(surah) },
+            onAddToAzkar = {
+                // Close the sheet first: a confirmation dialog over a bottom
+                // sheet hides the sheet's own buttons and reads as a glitch.
+                azkarVerse = idx
+                sheetVerse = null
+            },
             onDismiss = { sheetVerse = null },
+        )
+    }
+
+    azkarVerse?.let { idx ->
+        val ayah = surah.realAyahOf(idx)
+        val arabic = surah.verses[idx].text
+        val title = "${surah.name} · Ayah $ayah"
+        AddToAzkarDialog(
+            title = title,
+            groups = store.azkar.groups,
+            onSave = { group ->
+                store.addAzkar(
+                    azkarEntry(
+                        group = group,
+                        kind = AzkarKind.AYAH,
+                        title = title,
+                        arabic = arabic,
+                        meaning = QuranTransliteration.of(arabic),
+                        source = "Qur'an ${surah.name} ${surah.id}:$ayah",
+                        contentKey = "ayah:${surah.id}:$ayah",
+                    ),
+                )
+                azkarVerse = null
+            },
+            onDismiss = { azkarVerse = null },
         )
     }
 }
@@ -408,7 +430,17 @@ private fun AyahList(
     isBookmarked: (Int) -> Boolean,
     onToggleBookmark: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    initialAyah: Int? = null,
 ) {
+    // One header item (the surah plate, which carries the Basmala) sits above
+    // the first ayah.
+    val startIndex = remember(verseIndices, initialAyah) {
+        val found = initialAyah?.let { ayah ->
+            verseIndices.indexOfFirst { surah.realAyahOf(it) == ayah }
+        } ?: -1
+        if (found < 0) 0 else found + 1
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = startIndex)
     val playingIdx = player.playingVerseIdx
     val qariWord by remember(surah) {
         derivedStateOf {
@@ -421,12 +453,12 @@ private fun AyahList(
     }
 
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 46.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { SurahHeaderCard(surah) }
-        item { BismillahHeader(surah) }
 
         itemsIndexed(
             verseIndices,

@@ -219,13 +219,7 @@ fun RevisionScreen(
                         pageCount = pages.size,
                         onPrevious = { if (safeIndex > 0) pageIndex = safeIndex - 1 },
                         onNext = { if (safeIndex < pages.lastIndex) pageIndex = safeIndex + 1 },
-                        nextSurahName = next?.name,
-                        onNextSurah = next?.let {
-                            {
-                                currentId = it.id
-                                pageIndex = 0
-                            }
-                        },
+                        folio = page?.number,
                     )
                 }
             } else {
@@ -297,6 +291,8 @@ fun RevisionScreen(
             },
             viewMode = store.viewMode,
             onViewMode = store::changeViewMode,
+            textSize = store.quranTextSize,
+            onTextSize = store::changeQuranTextSize,
             showDownload = !complete,
             downloading = download?.running == true,
             onDownload = { audioStore.download(surah) },

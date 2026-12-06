@@ -6,6 +6,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.mutqin.core.ajr.AjrLedger
+import com.mutqin.core.azkar.AzkarBook
+import com.mutqin.core.azkar.AzkarEntry
+import com.mutqin.core.azkar.AzkarKind
+import com.mutqin.core.azkar.DEFAULT_AZKAR_GROUP
+import com.mutqin.core.azkar.add
+import com.mutqin.core.azkar.remove
 import com.mutqin.core.ajr.AyahCredit
 import com.mutqin.core.ajr.ExtraCredit
 import com.mutqin.core.ajr.ExtraKind
@@ -27,6 +33,7 @@ import com.mutqin.core.hifz.createDefaultHifzPlan
 import com.mutqin.core.hifz.localDateKey
 import com.mutqin.core.hifz.parseHifzPlan
 import com.mutqin.core.hifz.recordHifzSession
+import com.mutqin.core.hifz.setHifzBlockRange
 import com.mutqin.core.hifz.toJson
 import com.mutqin.core.learn.DEFAULT_DAILY_MINUTES
 import com.mutqin.core.learn.DEFAULT_MINUTES_PER_AYAH
@@ -39,15 +46,63 @@ import com.mutqin.core.learn.dailyAyahEstimate
 import com.mutqin.core.learn.learnedMinutesPerAyah
 import com.mutqin.core.quran.MushafLayout
 import com.mutqin.core.quran.MushafViewMode
+import com.mutqin.core.quran.QuranTextSize
 import com.mutqin.core.quran.Surah
 import com.mutqin.core.quran.bundledSurahs
+import com.mutqin.core.salah.PrayerMethod
 import com.mutqin.core.salah.PrayerPlace
 import com.mutqin.core.salah.PrayerWeek
 import com.mutqin.core.settings.ThemeMode
 import com.mutqin.goal.QuranGoalReminders
 import com.mutqin.salah.SalahReminders
 import com.mutqin.speech.MutqinModel
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.Instant
+
+/**
+ * A prayer the learner added themselves — Nafil, Tahajjud, Duha, Witr.
+ *
+ * The five obligatory prayers come from the timetable; these are the extras a
+ * learner keeps for themselves, so they carry their own clock time and two
+ * independent switches: remind me, and show the Salah overlay while the app is
+ * open. Both default on, because adding a prayer is already the intent to be
+ * reminded of it.
+ */
+data class CustomPrayer(
+    val id: String,
+    val name: String,
+    val hour: Int,
+    val minute: Int,
+    val remind: Boolean = true,
+    val overlay: Boolean = true,
+) {
+    /** `04:30`, in the same 24-hour clock the timetable uses. */
+    val clock: String get() = "%02d:%02d".format(hour, minute)
+
+    val hourOfDay: Double get() = hour + minute / 60.0
+
+    fun storage(): String =
+        listOf(id, name, hour.toString(), minute.toString(), if (remind) "1" else "0", if (overlay) "1" else "0")
+            .joinToString("|")
+
+    companion object {
+        fun parse(raw: String): CustomPrayer? {
+            val parts = raw.split('|')
+            if (parts.size < 4) return null
+            return runCatching {
+                CustomPrayer(
+                    id = parts[0],
+                    name = parts[1],
+                    hour = parts[2].toInt().coerceIn(0, 23),
+                    minute = parts[3].toInt().coerceIn(0, 59),
+                    remind = parts.getOrNull(4) != "0",
+                    overlay = parts.getOrNull(5) != "0",
+                )
+            }.getOrNull()
+        }
+    }
+}
 
 /**
  * Device-backed storage for user preferences and the hifz plan.
@@ -102,6 +157,20 @@ class MutqinStore(private val context: Context) {
         get() = prefs.getBoolean(KEY_TAJWEED, false)
         set(value) = prefs.edit().putBoolean(KEY_TAJWEED, value).apply()
 
+    // --- Quran text size ---
+
+    /**
+     * One text size for the reader and the Halaqa recite page.
+     *
+     * Deliberately not per screen: a learner who needs larger type needs it on
+     * both, and two settings would drift the moment one screen was changed.
+     */
+    var quranTextSize: QuranTextSize
+        get() = runCatching {
+            QuranTextSize.valueOf(prefs.getString(KEY_QURAN_TEXT_SIZE, null) ?: "")
+        }.getOrDefault(QuranTextSize.NORMAL)
+        set(value) = prefs.edit().putString(KEY_QURAN_TEXT_SIZE, value.name).apply()
+
     // --- bookmarks: ayat the learner marked for revision ---
 
     /**
@@ -126,6 +195,20 @@ class MutqinStore(private val context: Context) {
         prefs.edit().putStringSet(KEY_BOOKMARKS, next).apply()
         return added
     }
+
+    // --- azkar: passages the learner saved themselves ---
+
+    /**
+     * The learner's own saved passages, grouped by the moment they reach for
+     * them.
+     *
+     * One JSON blob rather than a key per group: a group is just a name, so the
+     * whole collection moves and is written atomically, and an install that
+     * deletes its last entry in a group cannot leave a stray heading behind.
+     */
+    var azkar: AzkarBook
+        get() = decodeAzkar(prefs.getString(KEY_AZKAR, null))
+        set(value) = prefs.edit().putString(KEY_AZKAR, encodeAzkar(value)).apply()
 
     // --- hifz plan ---
 
@@ -262,6 +345,29 @@ class MutqinStore(private val context: Context) {
         set(value) = prefs.edit().putString(KEY_PRAYER_WEEK, value?.toStorage()).apply()
 
     /**
+     * Which calculation convention the timetable uses.
+     *
+     * Fajr and Isha are angles, and different conventions chose different ones,
+     * which is why a raw calculation can read "early" to someone comparing it
+     * with the masjid. Storing the choice (not the angles) means a later build
+     * can correct a convention's numbers without rewriting anyone's setting.
+     */
+    var prayerMethod: String
+        get() = prefs.getString(KEY_PRAYER_METHOD, PrayerMethod.DEFAULT_ID)
+            ?: PrayerMethod.DEFAULT_ID
+        set(value) = prefs.edit().putString(KEY_PRAYER_METHOD, value).apply()
+
+    /**
+     * Whole minutes added to every time.
+     *
+     * The local adhan is the authority a learner actually hears; this is how the
+     * screen is aligned with it without touching the astronomy.
+     */
+    var prayerOffsetMinutes: Int
+        get() = prefs.getInt(KEY_PRAYER_OFFSET, 0)
+        set(value) = prefs.edit().putInt(KEY_PRAYER_OFFSET, value.coerceIn(-15, 30)).apply()
+
+    /**
      * A city chosen by hand, used when the device cannot be located.
      *
      * Cleared whenever a real fix arrives: the device's answer is always more
@@ -311,6 +417,16 @@ class MutqinStore(private val context: Context) {
     var notificationsAsked: Boolean
         get() = prefs.getBoolean(KEY_NOTIFICATIONS_ASKED, false)
         set(value) = prefs.edit().putBoolean(KEY_NOTIFICATIONS_ASKED, value).apply()
+
+    /** The learner's own prayers, in the order they were added. */
+    var customPrayers: List<CustomPrayer>
+        get() = prefs.getString(KEY_CUSTOM_PRAYERS, null)
+            ?.split(';')
+            ?.mapNotNull { CustomPrayer.parse(it) }
+            .orEmpty()
+        set(value) = prefs.edit()
+            .putString(KEY_CUSTOM_PRAYERS, value.joinToString(";") { it.storage() })
+            .apply()
 
     /**
      * Which prayers the learner has marked as prayed.
@@ -383,8 +499,10 @@ class MutqinStore(private val context: Context) {
         const val KEY_VIEW_MODE = "mushaf.viewMode"
         const val KEY_MUSHAF_LAYOUT = "mushaf.layout"
         const val KEY_BOOKMARKS = "quran.bookmarks"
+        const val KEY_AZKAR = "azkar.saved"
         const val KEY_PLAN = "hifz.plan"
         const val KEY_TAJWEED = "reading.tajweed"
+        const val KEY_QURAN_TEXT_SIZE = "quran.textSize"
         const val KEY_GOAL = "learn.goal"
         const val KEY_PACE = "learn.pace"
         const val KEY_DAILY_MINUTES = "learn.dailyMinutes"
@@ -395,12 +513,66 @@ class MutqinStore(private val context: Context) {
         const val KEY_USERNAME = "profile.username"
         const val KEY_PRAYER_LOG = "salah.log"
         const val KEY_PRAYER_WEEK = "salah.week"
+        const val KEY_PRAYER_METHOD = "salah.method"
+        const val KEY_PRAYER_OFFSET = "salah.offset"
         const val KEY_PRAYER_PLACE = "salah.place"
         const val KEY_LOCATION_ASKED = "salah.locationAsked"
         const val KEY_SALAH_REMINDERS = "salah.reminders"
         const val KEY_NOTIFICATIONS_ASKED = "salah.notificationsAsked"
+        const val KEY_CUSTOM_PRAYERS = "salah.customPrayers"
         const val KEY_PARENTAL_CONTROLS = "guardian.controls"
     }
+}
+
+/** Write the saved azkar as one array of small records. */
+private fun encodeAzkar(book: AzkarBook): String {
+    val array = JSONArray()
+    book.entries.forEach { entry ->
+        array.put(
+            JSONObject()
+                .put("id", entry.id)
+                .put("group", entry.group)
+                .put("kind", entry.kind.name)
+                .put("title", entry.title)
+                .put("arabic", entry.arabic)
+                .put("meaning", entry.meaning)
+                .put("source", entry.source)
+                .put("key", entry.contentKey),
+        )
+    }
+    return array.toString()
+}
+
+/**
+ * Read the saved azkar back.
+ *
+ * A row that cannot be read is dropped, and an unknown kind is dropped rather
+ * than guessed: a passage shown under the wrong label is worse than one missing
+ * after an upgrade.
+ */
+private fun decodeAzkar(raw: String?): AzkarBook {
+    if (raw.isNullOrBlank()) return AzkarBook()
+    return runCatching {
+        val array = JSONArray(raw)
+        val entries = (0 until array.length()).mapNotNull { index ->
+            val row = array.optJSONObject(index) ?: return@mapNotNull null
+            val id = row.optString("id")
+            if (id.isBlank()) return@mapNotNull null
+            val kind = AzkarKind.entries.firstOrNull { it.name == row.optString("kind") }
+                ?: return@mapNotNull null
+            AzkarEntry(
+                id = id,
+                group = row.optString("group").ifBlank { DEFAULT_AZKAR_GROUP },
+                kind = kind,
+                title = row.optString("title"),
+                arabic = row.optString("arabic"),
+                meaning = row.optString("meaning"),
+                source = row.optString("source"),
+                contentKey = row.optString("key"),
+            )
+        }
+        AzkarBook(entries)
+    }.getOrDefault(AzkarBook())
 }
 
 /**
@@ -489,7 +661,7 @@ class StoreState(
         private set
 
     /**
-     * True when the Mutqin AI model is on disk.
+     * True when the Mutqin model is on disk.
      *
      * Recitation screens key their view model on this so that installing the
      * model turns a refusing session into a listening one without a restart.
@@ -540,6 +712,20 @@ class StoreState(
         viewMode = mode
     }
 
+    /**
+     * The one Quran text size the reader and the Halaqa page share.
+     *
+     * Observable, and provided to the whole composition in `MainActivity`, so
+     * moving the control in the reader re-sets the Halaqa page too.
+     */
+    var quranTextSize by mutableStateOf(store.quranTextSize)
+        private set
+
+    fun changeQuranTextSize(size: QuranTextSize) {
+        store.quranTextSize = size
+        quranTextSize = size
+    }
+
     /** Which printed page layout the pager follows. */
     var mushafLayout by mutableStateOf(store.mushafLayout)
         private set
@@ -566,6 +752,30 @@ class StoreState(
 
     fun isBookmarked(surahId: Int, ayah: Int): Boolean = "$surahId:$ayah" in bookmarks
 
+    // --- azkar ---
+
+    /** Saved passages, observable so a save on Duas shows up in Azkar at once. */
+    var azkar by mutableStateOf(store.azkar)
+        private set
+
+    /**
+     * Save a passage. Returns false when it is already in that group, so the
+     * caller can say so instead of silently adding a duplicate.
+     */
+    fun addAzkar(entry: AzkarEntry): Boolean {
+        val next = store.azkar.add(entry)
+        if (next == store.azkar) return false
+        store.azkar = next
+        azkar = next
+        return true
+    }
+
+    fun removeAzkar(id: String) {
+        val next = store.azkar.remove(id)
+        store.azkar = next
+        azkar = next
+    }
+
     /**
      * The persisted plan, or a fresh default on first run.
      *
@@ -584,6 +794,31 @@ class StoreState(
      */
     var planRevision by mutableIntStateOf(0)
         private set
+
+    /**
+     * Point one Hifz block at a different range.
+     *
+     * The rule lives in `core`; this only writes the result and bumps
+     * [planRevision] so Home, the dashboard and the hub recompose.
+     *
+     * @param fromVerse/toVerse verse **indices**, not ayah numbers.
+     * @return false when the range does not exist in the bundled surahs; nothing
+     *   is written in that case.
+     */
+    fun setPlanRange(
+        blockId: HifzBlockId,
+        surahId: Int,
+        fromVerse: Int,
+        toVerse: Int,
+    ): Boolean {
+        val info = bundledSurahs.map { it.rangeInfo() }
+        val current = store.plan(bundledSurahs)
+        val next = setHifzBlockRange(current, blockId, surahId, fromVerse, toVerse, info)
+            ?: return false
+        store.savePlan(next)
+        planRevision++
+        return true
+    }
 
     /**
      * Record one completed ayah towards today's plan.
@@ -790,6 +1025,27 @@ class StoreState(
     var prayerPlace by mutableStateOf(store.prayerPlace)
         private set
 
+    /** Calculation convention, observable so the settings card and the times agree. */
+    var prayerMethod by mutableStateOf(store.prayerMethod)
+        private set
+
+    /** Minutes added to every time, observable. */
+    var prayerOffsetMinutes by mutableStateOf(store.prayerOffsetMinutes)
+        private set
+
+    /** The selected convention as the domain value the calculator takes. */
+    val prayerCalculation: PrayerMethod get() = PrayerMethod.byId(prayerMethod)
+
+    fun changePrayerMethod(id: String) {
+        store.prayerMethod = id
+        prayerMethod = PrayerMethod.byId(id).id
+    }
+
+    fun changePrayerOffset(minutes: Int) {
+        store.prayerOffsetMinutes = minutes
+        prayerOffsetMinutes = store.prayerOffsetMinutes
+    }
+
     var locationAsked by mutableStateOf(store.locationAsked)
         private set
 
@@ -819,6 +1075,43 @@ class StoreState(
 
     fun markNotificationsAsked() {
         store.notificationsAsked = true
+    }
+
+    /** The learner's own prayers, observable so a toggle redraws at once. */
+    var customPrayers by mutableStateOf(store.customPrayers)
+        private set
+
+    fun addCustomPrayer(name: String, hour: Int, minute: Int) {
+        val clean = name.trim().replace('|', ' ').replace(';', ' ').take(28)
+        if (clean.isEmpty()) return
+        val prayer = CustomPrayer(
+            id = "c${System.currentTimeMillis()}",
+            name = clean,
+            hour = hour.coerceIn(0, 23),
+            minute = minute.coerceIn(0, 59),
+        )
+        store.customPrayers = store.customPrayers + prayer
+        customPrayers = store.customPrayers
+    }
+
+    fun removeCustomPrayer(id: String) {
+        store.customPrayers.firstOrNull { it.id == id }?.let { SalahReminders.cancelCustom(context, it) }
+        store.customPrayers = store.customPrayers.filterNot { it.id == id }
+        customPrayers = store.customPrayers
+    }
+
+    fun setCustomPrayerRemind(id: String, enabled: Boolean) {
+        store.customPrayers = store.customPrayers.map {
+            if (it.id == id) it.copy(remind = enabled) else it
+        }
+        customPrayers = store.customPrayers
+    }
+
+    fun setCustomPrayerOverlay(id: String, enabled: Boolean) {
+        store.customPrayers = store.customPrayers.map {
+            if (it.id == id) it.copy(overlay = enabled) else it
+        }
+        customPrayers = store.customPrayers
     }
 
     /** True once the notification permission has been asked for. */

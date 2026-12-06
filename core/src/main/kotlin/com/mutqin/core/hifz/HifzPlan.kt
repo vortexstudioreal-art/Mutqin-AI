@@ -106,10 +106,17 @@ data class HifzPlanState(
     val sessions: List<HifzPracticeSession> = emptyList(),
 )
 
-/** Minimal surah shape the plan rules need in order to validate ranges. */
+/**
+ * Minimal surah shape the plan rules need in order to validate ranges.
+ *
+ * @param firstAyahIndex the first index a plan may point at. 0 for Al-Fatiha,
+ *   whose Bismillah is ayah 1, and 1 for the surahs that open with a Bismillah
+ *   heading — memorising a heading is not memorising an ayah.
+ */
 data class SurahRangeInfo(
     val id: Int,
     val verses: List<VerseNumber>,
+    val firstAyahIndex: Int = 0,
 )
 
 @Serializable
@@ -118,6 +125,38 @@ data class VerseNumber(val number: Int)
 const val HIFZ_PLAN_VERSION = 1
 const val HIFZ_PLAN_STORAGE_KEY = "Mutqin.hifz.daily-plan.v1"
 const val MANZIL_INTERVAL_DAYS = 7
+
+/**
+ * How long to wait before the next long-term review, by consecutive successes.
+ *
+ * The fixed seven-day manzil was the weakest part of the schedule. Learning
+ * science is clear on the direction — reviews should be spaced, and the gap
+ * should grow as retention lengthens — even though no study fixes the exact
+ * numbers for Qur'an. Cepeda et al. (2006) found that longer retention horizons
+ * want longer gaps; Latimier et al. (2020) found a large advantage for spaced
+ * over massed retrieval (g = 0.74) but no reliable advantage for "expanding"
+ * over equal spacing, so this is a defensible ladder rather than a proven
+ * optimum.
+ *
+ * One day is short on purpose: it is the first review after a passage is
+ * credited, and the evidence says the earliest review matters most. Each
+ * subsequent pass roughly doubles the gap, and a failed pass resets it.
+ */
+val MANZIL_REVIEW_GAPS_DAYS: List<Int> = listOf(1, 3, 7, 14, 30, 60)
+
+/** A review counts as a success at or above this accuracy. */
+const val REVIEW_PASS_MARK: Double = 80.0
+
+/**
+ * The gap before the next long-term review.
+ *
+ * @param consecutivePasses passing reviews in a row, most recent last; 0 or a
+ *   failed last attempt means the passage is due again tomorrow.
+ */
+fun reviewGapDays(consecutivePasses: Int): Int =
+    MANZIL_REVIEW_GAPS_DAYS[
+        (consecutivePasses - 1).coerceIn(0, MANZIL_REVIEW_GAPS_DAYS.lastIndex)
+    ]
 
 val HIFZ_BLOCK_IDS: List<HifzBlockId> = listOf(
     HifzBlockId.SABAQ,
@@ -268,6 +307,36 @@ fun HifzPlanState.toJson(): String = hifzPlanJson.encodeToString(PersistedPlan.s
 fun recordHifzSession(state: HifzPlanState, session: HifzPracticeSession): HifzPlanState =
     state.copy(sessions = state.sessions + session)
 
+/**
+ * Replace one block's range — what a learner does when the starter plan is not
+ * their plan.
+ *
+ * The seeded Sabaq/Sabqi/Manzil ranges are a starting point, not a decision the
+ * learner made. Without this the three blocks were fixed for the life of the
+ * install: the hub named "Al-Ikhlas 2–3" to someone memorising Al-Mulk.
+ *
+ * @param fromVerse/toVerse verse **indices**, the same contract as [HifzRange].
+ * @return the updated plan, or null when the range does not exist in [surahs]
+ *   (unknown surah, past the last ayah, or starting on a Bismillah heading).
+ *   Nothing is written when the answer is null.
+ */
+fun setHifzBlockRange(
+    state: HifzPlanState,
+    blockId: HifzBlockId,
+    surahId: Int,
+    fromVerse: Int,
+    toVerse: Int,
+    surahs: List<SurahRangeInfo>,
+): HifzPlanState? {
+    val info = surahs.firstOrNull { it.id == surahId } ?: return null
+    if (fromVerse < info.firstAyahIndex) return null
+    if (toVerse > info.verses.lastIndex) return null
+    if (fromVerse > toVerse) return null
+    val range = HifzRange(surahId, fromVerse, toVerse)
+    if (!isValidRange(range, surahs)) return null
+    return state.copy(ranges = state.ranges + (blockId to range))
+}
+
 fun isBlockCompleteToday(
     sessions: List<HifzPracticeSession>,
     blockId: HifzBlockId,
@@ -308,13 +377,22 @@ fun isBlockDue(
 ): Boolean {
     if (isBlockCompleteToday(sessions, blockId, today)) return false
     if (blockId != HifzBlockId.MANZIL) return true
-    val latest = sessions
-        .asSequence()
+
+    val manzil = sessions
         .filter { it.blockId == blockId }
-        .map { it.date }
-        .maxOrNull()
-    val daysSince = daysSinceDate(latest, today)
-    return daysSince == null || daysSince >= MANZIL_INTERVAL_DAYS
+        .sortedBy { it.date }
+    val latest = manzil.lastOrNull()?.date ?: return true
+    val daysSince = daysSinceDate(latest, today) ?: return true
+
+    // Consecutive passes at the end of the history decide the gap. A weak
+    // attempt breaks the run, so a fading passage comes back tomorrow instead
+    // of waiting out a gap it no longer deserves.
+    var streak = 0
+    for (session in manzil.asReversed()) {
+        if (session.accuracy < REVIEW_PASS_MARK) break
+        streak++
+    }
+    return daysSince >= reviewGapDays(streak)
 }
 
 data class HifzRetentionSummary(

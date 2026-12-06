@@ -1,0 +1,13 @@
+{
+  // Local Workers runtime for the real /api/review implementation, served over
+  // the built SPA. `npm run preview` builds then runs this on port 8787.
+  "name": "mutqin-early-access",
+  "main": "worker-dist/index.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
+  },
+  "observability": { "enabled": true }
+}

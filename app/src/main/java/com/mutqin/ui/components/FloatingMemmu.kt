@@ -7,11 +7,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -30,9 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.mutqin.ui.theme.Card
-import com.mutqin.ui.theme.InkSoft
 import com.mutqin.ui.theme.Primary
-import com.mutqin.ui.theme.PrimarySoft
 import kotlin.math.roundToInt
 
 /**
@@ -40,9 +35,11 @@ import kotlin.math.roundToInt
  *
  * The Home card was a second full-width row asking for attention on a screen
  * that already has the day's work on it. Memmu is a companion, not a task: it
- * rides on the edge, out of the reading column, and opens on a **double tap** so
- * a single tap near the edge (scrolling, swiping) cannot pull the learner out of
- * what they were doing.
+ * rides on the edge, out of the reading column, and opens on a **single tap**.
+ * The double tap before it read as a broken button — two taps for the only
+ * thing the disc does. Dragging still moves it, and the label under the disc is
+ * gone: the mascot is the control, and a caption beneath it was just a second
+ * thing to tap.
  *
  * It can be dragged up and down, because the right edge is where thumbs and
  * ayah cards both live; the position is per-run rather than persisted, so it
@@ -67,7 +64,7 @@ fun FloatingMemmu(
         modifier = modifier
             .offset { IntOffset(0, offsetY.roundToInt()) }
             .semantics {
-                contentDescription = "Memmu. Double tap to ask a question."
+                contentDescription = "Memmu. Tap to ask a question."
             }
             .pointerInput(Unit) {
                 detectDragGestures(
@@ -82,7 +79,7 @@ fun FloatingMemmu(
             }
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onDoubleTap = {
+                    onTap = {
                         if (!dragging) onOpen()
                     },
                 )
@@ -104,15 +101,5 @@ fun FloatingMemmu(
                 contentDescription = null,
             )
         }
-        Text(
-            text = "Memmu",
-            style = MaterialTheme.typography.labelSmall,
-            color = InkSoft,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .clip(CircleShape)
-                .background(PrimarySoft.copy(alpha = 0.85f))
-                .padding(horizontal = 6.dp, vertical = 1.dp),
-        )
     }
 }

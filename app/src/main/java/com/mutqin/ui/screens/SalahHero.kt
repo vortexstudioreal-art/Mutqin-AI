@@ -158,8 +158,8 @@ internal fun SalahArcHero(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "The Kaaba sits at the Qibla on the dial. Turn the phone " +
-                        "until the gold needle reaches it.",
+                    text = "Turn the phone until the Kaaba reaches the marker at the " +
+                        "top. If the direction drifts, move the phone in a figure 8 once.",
                     style = MaterialTheme.typography.labelSmall,
                     color = CompassMuted,
                     modifier = Modifier.padding(top = 3.dp),
@@ -337,104 +337,96 @@ private fun DayArc(
  * needle sits on the Kaaba and the phone is facing the Qibla. The north tick
  * rotates with the same dial, so the learner can still read which way north is.
  */
+/**
+ * The qibla, as a Kaaba on a dial.
+ *
+ * This replaces a full magnetic compass: tick marks, a north arrow, a ring
+ * inside a ring. None of it helped the one question the card exists to answer —
+ * which way do I turn? — and the ticks made the answer harder to read at arm's
+ * length.
+ *
+ * What is left is the Kaaba, drawn from three stacked rectangles (the body, the
+ * kiswah band, the door) and turned to the qibla relative to where the phone is
+ * pointing. The marker at twelve o'clock is the phone's own heading: turn until
+ * the Kaaba sits under it and the phone is facing the qibla.
+ *
+ * The heading arrives already corrected for magnetic declination at the
+ * learner's place, so "facing it" means true north rather than magnetic north.
+ */
 @Composable
 private fun MiniQiblaCompass(
     bearing: Double,
     azimuth: Float,
     modifier: Modifier = Modifier,
 ) {
+    val aligned = abs(relativeAngle(bearing, azimuth)) <= 4.0
+    val screenTurn = ((bearing - azimuth) % 360.0 + 360.0) % 360.0
+    // Theme colours are @Composable getters; they cannot be read inside the
+    // draw lambda, so they are captured here.
     val gold = Gold
+    val goldBright = GoldBright
+
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val radius = size.minDimension / 2f
-            drawCircle(color = CompassGround, radius = radius)
-            drawCircle(
-                color = CompassRing,
-                radius = radius - 1.dp.toPx(),
-                style = Stroke(width = 2.dp.toPx()),
-            )
             drawCircle(
                 color = CompassRingFaint,
-                radius = radius * 0.78f,
+                radius = radius - 1.dp.toPx(),
+                center = center,
                 style = Stroke(width = 1.dp.toPx()),
             )
 
-            rotate(-azimuth) {
-                for (degree in 0 until 360 step 30) {
-                    rotate(degree.toFloat()) {
-                        drawLine(
-                            color = CompassRing,
-                            start = Offset(center.x, center.y - radius * 0.86f),
-                            end = Offset(center.x, center.y - radius * 0.95f),
-                            strokeWidth = 1.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                }
-                val north = Path().apply {
-                    moveTo(center.x, center.y - radius * 0.68f)
-                    lineTo(center.x - 4.dp.toPx(), center.y - radius * 0.79f)
-                    lineTo(center.x + 4.dp.toPx(), center.y - radius * 0.79f)
-                    close()
-                }
-                drawPath(north, CompassInk)
+            rotate(screenTurn.toFloat()) {
+                val cubeW = radius * 0.52f
+                val cubeH = radius * 0.64f
+                val middle = Offset(center.x, center.y - radius * 0.58f)
+                val left = middle.x - cubeW / 2f
+                val top = middle.y - cubeH / 2f
 
-                // The Kaaba, pinned to the Qibla bearing on the turning dial.
-                rotate(bearing.toFloat()) {
-                    val cube = radius * 0.20f
-                    val centre = Offset(center.x, center.y - radius * 0.70f)
-                    val topLeft = Offset(centre.x - cube / 2f, centre.y - cube / 2f)
-                    drawRect(
-                        color = Color(0xFF0B1013),
-                        topLeft = topLeft,
-                        size = Size(cube, cube),
-                    )
-                    drawRect(
-                        color = gold,
-                        topLeft = Offset(topLeft.x, centre.y - cube * 0.12f),
-                        size = Size(cube, cube * 0.26f),
-                    )
-                    drawRect(
-                        color = CompassInk.copy(alpha = 0.45f),
-                        topLeft = topLeft,
-                        size = Size(cube, cube),
-                        style = Stroke(width = 1.dp.toPx()),
-                    )
-                }
+                // 1 — the body of the Kaaba.
+                drawRect(
+                    color = Color(0xFF0A0D11),
+                    topLeft = Offset(left, top),
+                    size = Size(cubeW, cubeH),
+                )
+                // 2 — the gold kiswah band.
+                drawRect(
+                    color = gold,
+                    topLeft = Offset(left, top + cubeH * 0.26f),
+                    size = Size(cubeW, cubeH * 0.15f),
+                )
+                // 3 — the door.
+                drawRect(
+                    color = gold.copy(alpha = 0.88f),
+                    topLeft = Offset(left + cubeW * 0.54f, top + cubeH * 0.58f),
+                    size = Size(cubeW * 0.24f, cubeH * 0.34f),
+                )
+                // A hairline keeps a black cube readable on the dark plate.
+                drawRect(
+                    color = CompassInk.copy(alpha = 0.35f),
+                    topLeft = Offset(left, top),
+                    size = Size(cubeW, cubeH),
+                    style = Stroke(width = 1.dp.toPx()),
+                )
             }
 
-            // The phone's heading, fixed at twelve o'clock. Aligning this with
-            // the Kaaba is the whole gesture.
-            val tip = Offset(center.x, center.y - radius + 4.dp.toPx())
-            drawLine(
-                color = gold,
-                start = tip,
-                end = Offset(center.x, center.y - radius * 0.86f),
-                strokeWidth = 2.dp.toPx(),
-                cap = StrokeCap.Round,
-            )
-            val needle = Path().apply {
-                moveTo(center.x, tip.y + 1.dp.toPx())
-                lineTo(center.x - 4.5.dp.toPx(), tip.y + 9.dp.toPx())
-                lineTo(center.x + 4.5.dp.toPx(), tip.y + 9.dp.toPx())
+            // The phone's heading, fixed at twelve o'clock.
+            val markerY = center.y - radius + 2.dp.toPx()
+            val arrow = Path().apply {
+                moveTo(center.x, markerY + 5.dp.toPx())
+                lineTo(center.x - 5.dp.toPx(), markerY)
+                lineTo(center.x + 5.dp.toPx(), markerY)
                 close()
             }
-            drawPath(needle, gold)
+            drawPath(arrow, if (aligned) goldBright else CompassInk)
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "${bearing.roundToInt()}°",
-                style = MaterialTheme.typography.labelMedium,
-                color = CompassInk,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = compassPoint(bearing),
-                style = MaterialTheme.typography.labelSmall,
-                color = Gold,
-            )
-        }
+        Text(
+            text = "${bearing.roundToInt()}°",
+            style = MaterialTheme.typography.labelMedium,
+            color = CompassInk,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 

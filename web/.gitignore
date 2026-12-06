@@ -1,0 +1,10 @@
+node_modules/
+dist/
+worker-dist/
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+.wrangler/
+*.log

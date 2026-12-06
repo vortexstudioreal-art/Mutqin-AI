@@ -400,7 +400,7 @@ private fun wordCountOf(surah: Surah, from: Int, to: Int): Int =
  * Revision before new material, graded rather than self-declared.
  *
  * The learner reads the ayah that came before the one they are about to learn.
- * Mutqin AI colours what it hears; green means the old ayah is still held and
+ * Mutqin colours what it hears; green means the old ayah is still held and
  * the new one may start, red means the sitting begins with a repair. That is
  * the sabqi habit, but with evidence instead of a button that says "I revised
  * it" — which is exactly the button every learner taps without reading.
@@ -537,7 +537,7 @@ private fun RevisionGate(
                         color = Primary,
                     )
                     Text(
-                        text = "Mutqin AI colours what it hears. Green words are solid; " +
+                        text = "Mutqin colours what it hears. Green words are solid; " +
                             "you need $passMark% to carry on to ayah " +
                             "${surah.realAyahOf(nextVerseIdx)}.",
                         style = MaterialTheme.typography.bodyMedium,

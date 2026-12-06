@@ -33,8 +33,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -166,6 +168,10 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
     )
 
     val username = store.username
+
+    // Whether the range editor is open. The starter plan is a starting point, so
+    // it has to be reachable and changeable from the screen that shows it.
+    var editingPlan by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -360,6 +366,25 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
                 }
             }
 
+            // --- the three Hifz blocks, in one place ---
+            item {
+                HifzPlanCard(
+                    blocks = blocks,
+                    onAdjust = { editingPlan = true },
+                    onOpen = { block ->
+                        block.surahId?.let { id ->
+                            onNavigate(
+                                if (block.blockId == HifzBlockId.SABAQ) {
+                                    "/hifz/surah/$id"
+                                } else {
+                                    "/fresh/$id"
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+
             // --- daily goals: the open Salah first, then the Quran goals due
             // today, then the rest of the day's prayers. Ticked prayers are
             // removed, so the card is only what is still ahead. ---
@@ -463,6 +488,17 @@ fun HomeScreen(onNavigate: (String) -> Unit) {
             }
 
             item { Spacer(Modifier.height(16.dp)) }
+        }
+
+        if (editingPlan) {
+            HifzPlanDialog(
+                plan = plan,
+                surahs = surahs,
+                onDismiss = { editingPlan = false },
+                onSave = { block, surahId, fromVerse, toVerse ->
+                    store.setPlanRange(block, surahId, fromVerse, toVerse)
+                },
+            )
         }
     }
 }

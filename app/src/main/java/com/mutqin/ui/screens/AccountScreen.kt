@@ -91,8 +91,8 @@ fun AccountScreen(onBack: () -> Unit) {
     }
 
     PageScaffold(
-        title = "Account",
-        subtitle = "Mutqin AI",
+        title = "Profile & Account",
+        subtitle = "Mutqin",
         headerAccessory = {
             IconButton(onClick = onBack) {
                 Icon(
@@ -108,6 +108,48 @@ fun AccountScreen(onBack: () -> Unit) {
             contentPadding = PaddingValues(top = 20.dp, bottom = LIST_BOTTOM_PADDING),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // The progress a learner opens Profile for. It lives on this page
+            // now: profile and account were the same person shown twice.
+            item {
+                val store = remember { com.mutqin.data.StoreHolder.state(context) }
+                val surahs = remember { com.mutqin.core.quran.bundledSurahs }
+                val plan = remember(store.planRevision) { store.planFor(surahs) }
+                val today = remember { store.today() }
+                val streak = remember(plan, today) {
+                    com.mutqin.core.hifz.currentStreak(plan.sessions, today)
+                }
+                val total = remember(plan) {
+                    com.mutqin.core.hifz.totalAyahsMemorised(plan.sessions)
+                }
+                val covered = remember(plan) {
+                    com.mutqin.core.hifz.memorisedAyahsBySurah(plan.sessions)
+                }
+                AppCard(container = PrimarySoft) {
+                    Row(Modifier.fillMaxWidth()) {
+                        listOf(
+                            "$streak" to "DAY STREAK",
+                            "$total" to "AYAT MEMORISED",
+                            "${covered.size}" to "SURAHS STARTED",
+                        ).forEachIndexed { index, (value, label) ->
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = value,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = Primary,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkSoft,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             val user = session.user
 
             if (user != null) {

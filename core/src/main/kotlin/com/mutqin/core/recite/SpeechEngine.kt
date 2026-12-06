@@ -8,7 +8,7 @@
 package com.mutqin.core.recite
 
 /**
- * ## One engine: Mutqin AI
+ * ## One engine: Mutqin
  *
  * The app used to offer Android's built-in recogniser and Vosk as alternatives.
  * Both were removed:
@@ -23,12 +23,12 @@ package com.mutqin.core.recite
  *   a second radio button also made the engine screen look like a configuration
  *   puzzle rather than a working feature.
  *
- * Mutqin AI is Whisper Tiny fine-tuned by Tarteel AI on Quranic recitation
+ * Mutqin is Whisper Tiny fine-tuned by Tarteel AI on Quranic recitation
  * (Apache-2.0), exported to sherpa-onnx and quantised to int8. ~99 MB, runs
  * entirely on the device, and is the only engine the app ships.
  */
 enum class RecognitionEngine(val label: String) {
-    Mutqin_AI("Mutqin AI (offline)");
+    Mutqin_AI("Mutqin (offline)");
 
     companion object {
         /** Offline first, and there is nothing else to fall back to. */
@@ -39,7 +39,7 @@ enum class RecognitionEngine(val label: String) {
 /**
  * Resolve the engine to actually use.
  *
- * @param modelInstalled whether the Mutqin AI model is present and complete.
+ * @param modelInstalled whether the Mutqin model is present and complete.
  * @return the engine, or null when the model is missing. The caller refuses
  *   rather than substituting: a learner told they are being graded by an engine
  *   that cannot hear Arabic is better off knowing, and a silent substitution

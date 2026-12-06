@@ -174,6 +174,8 @@ fun buildPrayerWeek(
     timezone: Double,
     days: Int = PrayerWeek.DEFAULT_DAYS,
     computedAtMillis: Long = 0L,
+    method: PrayerMethod = PrayerMethod.MWL,
+    offsetMinutes: Int = 0,
 ): PrayerWeek {
     require(days > 0) { "A prayer week needs at least one day." }
     val out = ArrayList<PrayerDay>(days)
@@ -192,6 +194,8 @@ fun buildPrayerWeek(
                 latitude = place.latitude,
                 longitude = place.longitude,
                 timezone = timezone,
+                method = method,
+                offsetMinutes = offsetMinutes,
             ),
         )
         val next = nextDate(y, m, d)

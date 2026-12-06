@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.mutqin.core.quran.QuranAudio
 import com.mutqin.core.quran.Surah
+import com.mutqin.core.quran.bundledSurahs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,6 +60,18 @@ class AudioStore(context: Context) {
 
     /** Live per-surah download state, keyed by surah id. */
     val downloads = mutableStateMapOf<Int, DownloadState>()
+
+    /**
+     * The whole-Quran download, or null when nothing bulk has been asked for.
+     *
+     * A learner who wants the recitation offline should not have to open 114
+     * surahs and tap download in each. This runs the same per-ayah fetch over
+     * every surah, reusing whatever is already on disk.
+     */
+    var bulk by mutableStateOf<DownloadState?>(null)
+        private set
+
+    private var bulkJob: Job? = null
 
     /** One surah's download, as the UI needs to draw it. */
     data class DownloadState(
@@ -151,6 +165,47 @@ class AudioStore(context: Context) {
         }
         jobs.remove(surahId)?.cancel()
         downloads.remove(surahId)
+    }
+
+    /**
+     * Fetch every missing ayah of the whole Quran, one surah after another.
+     *
+     * Same sequential policy as a single surah: the phone's link is the
+     * bottleneck, and a failure stops the run with what already arrived kept, so
+     * the learner can retry without losing progress.
+     */
+    fun downloadAll() {
+        if (bulk?.running == true) return
+        val surahs = bundledSurahs
+        val total = surahs.sumOf { it.ayahCount }
+        fun done(): Int = total - surahs.sumOf { missing(it).size }
+
+        bulk = DownloadState(done = done(), total = total)
+        bulkJob = scope.launch {
+            try {
+                for (surah in surahs) {
+                    if (!isActive) return@launch
+                    for (verseIdx in missing(surah)) {
+                        if (!isActive) return@launch
+                        fetch(surah, verseIdx)
+                        revision++
+                        bulk = DownloadState(done = done(), total = total)
+                    }
+                }
+                bulk = DownloadState(done = total, total = total)
+            } catch (e: Throwable) {
+                bulk = DownloadState(done = done(), total = total, failed = e.message ?: "Download failed")
+                revision++
+            }
+        }
+    }
+
+    /** Stop the whole-Quran download; finished surahs stay on disk. */
+    fun cancelDownloadAll() {
+        bulk?.let { bulk = it.copy(cancelRequested = true) }
+        bulkJob?.cancel()
+        bulkJob = null
+        bulk = null
     }
 
     fun delete(surah: Surah) {

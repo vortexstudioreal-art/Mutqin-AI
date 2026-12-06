@@ -137,6 +137,25 @@ internal fun FocusLessonScreen(
     var autoPlayed by remember(verses) { mutableStateOf(false) }
     val startedAt = remember(verses) { SystemClock.elapsedRealtime() }
 
+    // Never drop the learner straight into a playing Qari. Entering the lesson
+    // used to start the audio in the same frame as the screen, so on a slow
+    // device the recitation was already under way before the lesson appeared.
+    // A short preparing screen — MEMMU with a fact about the Quran — gives the
+    // page, the audio queue and the engine a moment, and starts the lesson on
+    // purpose rather than by accident.
+    var preparing by remember(verses) { mutableStateOf(true) }
+    var factIndex by remember(verses) { mutableIntStateOf(0) }
+    LaunchedEffect(verses) {
+        delay(1_800)
+        preparing = false
+    }
+    LaunchedEffect(preparing) {
+        while (preparing) {
+            delay(2_400)
+            factIndex = (factIndex + 1) % LESSON_FACTS.size
+        }
+    }
+
     // One tick a second moves the countdown. It is display state only; the
     // duration recorded on credit is measured from the same `startedAt`, so the
     // number on screen and the number saved cannot disagree.
@@ -162,8 +181,8 @@ internal fun FocusLessonScreen(
     // so the first thing the learner does is hear the ayah rather than hunt for
     // a play button. A missing download leaves the dock to say so instead of
     // pretending to play.
-    LaunchedEffect(audioReady) {
-        if (audioReady && !autoPlayed) {
+    LaunchedEffect(audioReady, preparing) {
+        if (audioReady && !preparing && !autoPlayed) {
             autoPlayed = true
             playingAll = true
             player.playRange(surah, verses, repeatCountPasses = 1)
@@ -340,6 +359,15 @@ internal fun FocusLessonScreen(
         "Ayat ${surah.realAyahOf(verses.first())}–${surah.realAyahOf(verses.last())}"
     }
 
+    if (preparing) {
+        LessonPreparingScreen(
+            fact = LESSON_FACTS[factIndex.coerceIn(0, LESSON_FACTS.lastIndex)],
+            surahName = surah.name,
+            onClose = onBack,
+        )
+        return
+    }
+
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -391,28 +419,22 @@ internal fun FocusLessonScreen(
                                 color = InkSoft,
                             )
                         }
-                            Row(
-                                modifier = Modifier.padding(top = 10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                FocusStage.entries.forEach { entry ->
-                                    StageDot(
-                                        label = entry.title,
-                                        state = when {
-                                            lesson.credited || entry.ordinal < lesson.stage.ordinal -> "done"
-                                            entry == lesson.stage -> "current"
-                                            else -> "ahead"
-                                        },
-                                    )
-                                }
-                            }
-                            ProgressBar(
+                            // One progressive line, not four labelled modes.
+                            // The learner asked for the lesson to read as a single
+                            // bar filling up; the stage names were UI vocabulary
+                            // they never chose, and they also gave away the shape
+                            // of the exercise before it started.
+                            LessonProgressLine(
                                 progress = when {
                                     lesson.credited -> 1f
-                                    else -> lesson.stage.ordinal / (FocusStage.entries.size - 1f)
+                                    lesson.stage == FocusStage.LISTEN ->
+                                        lesson.plays / FOCUS_MIN_LISTEN_PLAYS.toFloat() * 0.25f
+                                    lesson.stage == FocusStage.ECHO -> 0.3f
+                                    lesson.stage == FocusStage.FILL ->
+                                        0.3f + (lesson.fillStep + 1f) / 3f * 0.55f
+                                    else -> 0.85f
                                 },
-                                modifier = Modifier.padding(top = 10.dp),
-                                progressColor = Primary,
+                                modifier = Modifier.padding(top = 12.dp),
                             )
                         }
                     }
@@ -440,7 +462,7 @@ internal fun FocusLessonScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = lesson.stage.title.uppercase(),
+                                    text = "LESSON",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Gold,
                                 )
@@ -559,7 +581,7 @@ internal fun FocusLessonScreen(
                                             .padding(top = 10.dp)
                                             .height(46.dp),
                                     ) {
-                                        Text("Next: Echo")
+                                        Text("Continue")
                                     }
 
                                     Text(
@@ -569,7 +591,7 @@ internal fun FocusLessonScreen(
                                                 (if (lesson.playsRemaining == 1) "" else "s") +
                                                 " before Echo."
                                         } else {
-                                            "Three listens done. Echo is ready."
+                                            "Three listens done. Continue when you are ready."
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (lesson.canAdvance) CorrectGreen else InkFaint,
@@ -618,7 +640,7 @@ internal fun FocusLessonScreen(
                                                 contentColor = OnPrimary,
                                             ),
                                         ) {
-                                            Text("Next: Fill")
+                                            Text("Continue")
                                         }
                                     }
                                 }
@@ -757,7 +779,7 @@ internal fun FocusLessonScreen(
 
                             if (lesson.stage == FocusStage.RECALL && !lesson.credited) {
                                 Text(
-                                    text = "Only a passed Recall is credited.",
+                                    text = "Only a clean final round, from memory, is credited.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = InkFaint,
                                     modifier = Modifier.padding(top = 6.dp),
@@ -1190,3 +1212,130 @@ private fun groupScore(
     offset: Int,
     verses: List<Int>,
 ): Int = scoreOf(verses.flatMap { idx -> statuses.getOrNull(idx - offset).orEmpty() })
+
+/**
+ * One filling line for the whole lesson, instead of four named stages.
+ *
+ * The bar is the only progress the learner sees: it moves on a listen, on a
+ * hidden-word round, and on the final recall, so the sitting reads as one arc
+ * that is nearly finished rather than as a vocabulary they have to learn.
+ */
+@Composable
+private fun LessonProgressLine(progress: Float, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(50))
+            .background(Primary.copy(alpha = 0.14f)),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                .height(6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Primary),
+        )
+    }
+}
+
+/** Facts MEMMU tells while the lesson is being prepared. */
+private val LESSON_FACTS = listOf(
+    "The Quran has 114 surahs and 6,236 ayat. Every sitting adds to what you carry.",
+    "The first revelation was Iqra — read. Reading is where memorising starts.",
+    "Short, daily sittings hold better than one long session. That is why this lesson is timed.",
+    "MEMMU listens only while the microphone is open. Nothing is recorded.",
+    "Revising what you already know is half of hifz; the other half is the new ayah.",
+    "Al-Fatiha is recited in every prayer, which makes it the most repeated text you will ever learn.",
+)
+
+/**
+ * The preparing screen: a skeleton of the lesson, MEMMU, and one fact.
+ *
+ * It exists because the old screen played the Qari on entry, before the page
+ * was on screen. Nothing is hidden here — the learner can see that the app is
+ * getting ready, and reading a fact is a better use of those seconds than
+ * watching a blank frame.
+ */
+@Composable
+private fun LessonPreparingScreen(
+    fact: String,
+    surahName: String,
+    onClose: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Preparing $surahName",
+                style = MaterialTheme.typography.labelSmall,
+                color = InkFaint,
+            )
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Close lesson",
+                    tint = InkSoft,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // The skeleton: the shape of the ayah card that is about to arrive.
+        listOf(1f, 0.93f, 1f, 0.7f).forEach { fraction ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .padding(bottom = 10.dp)
+                    .height(22.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(CardAlt),
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        AppCard(container = PrimarySoft) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MemmuMascot(
+                    mood = MemmuMood.HAPPY,
+                    size = 54.dp,
+                    animate = true,
+                    contentDescription = "MEMMU",
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "MEMMU",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Gold,
+                    )
+                    Text(
+                        text = fact,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = InkSoft,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        Text(
+            text = "Preparing your lesson\u2026",
+            style = MaterialTheme.typography.labelSmall,
+            color = InkFaint,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = TextAlign.Center,
+        )
+    }
+}

@@ -6,7 +6,7 @@ import com.mutqin.core.recite.SpeechRecognizer
 /**
  * Builds the recogniser a recitation session runs on.
  *
- * There is exactly one engine now — Mutqin AI — so this is no longer a choice
+ * There is exactly one engine now — Mutqin — so this is no longer a choice
  * between implementations, only between "ready" and "the model is not installed
  * yet". The distinction still matters: a session with no model must refuse,
  * not quietly fall back to the phone's recogniser, because that engine returns
@@ -23,7 +23,7 @@ class SpeechEngineSelector(private val context: Context) {
         if (!MutqinModel.isInstalled(context)) {
             return Selection(
                 recognizer = null,
-                warning = "Mutqin AI needs its Arabic model. Set it up once in Settings — " +
+                warning = "Mutqin needs its Arabic model. Set it up once in Settings — " +
                     "after that it works with no connection and no Arabic language pack.",
             )
         }

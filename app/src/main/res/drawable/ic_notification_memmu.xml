@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Status-bar icon for Salah and Quran-goal reminders.
+
+    Android tints every small icon to a single colour, so this is the Memmu mark
+    as one silhouette: the open book with the valley in the top edge that reads
+    as the M. The artwork is a 24 dp icon in a 108-unit viewport, the same metres
+    as the launcher's monochrome layer, scaled up so it fills the status bar's
+    22 dp safe zone instead of sitting as a speck inside it.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="1.2"
+        android:scaleY="1.2">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M20,79 L20,27 C32,26 43,37 54,53 C65,37 76,26 88,27 L88,79 C77,78 65,81 54,84 C43,81 31,78 20,79 Z" />
+    </group>
+</vector>

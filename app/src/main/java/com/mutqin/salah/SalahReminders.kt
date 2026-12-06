@@ -63,6 +63,8 @@ object SalahReminders {
 
     private const val ACTION_ALARM = "com.mutqin.salah.ALARM_"
     const val EXTRA_PRAYER = "prayer"
+    const val EXTRA_LABEL = "label"
+    const val EXTRA_CUSTOM_ID = "customId"
 
     /** Notification ids do not collide with the alarm request codes. */
     private const val NOTIFICATION_BASE = 100
@@ -148,6 +150,16 @@ object SalahReminders {
         val exact = canScheduleExact(context)
         val now = System.currentTimeMillis()
 
+        // A learner's own prayers (Nafil, Duha, Witr) are not in the timetable,
+        // so they are armed from their own clock time.
+        store.customPrayers.forEach { custom ->
+            if (custom.remind) {
+                scheduleCustom(context, custom, week, alarmManager, exact, now)
+            } else {
+                cancelCustom(context, custom)
+            }
+        }
+
         week.days.forEachIndexed { dayIndex, day ->
             OBLIGATORY_PRAYERS.forEachIndexed { prayerIndex, prayer ->
                 val requestCode = dayIndex * 10 + prayerIndex
@@ -184,6 +196,86 @@ object SalahReminders {
                 }
             }
         }
+    }
+
+    /** Request code for one custom prayer; stable across app restarts. */
+    private fun customRequestCode(id: String): Int = 10_000 + (id.hashCode() and 0x3FFF)
+
+    /**
+     * Arm the next occurrence of a learner-added prayer.
+     *
+     * Only the next one: the receiver re-arms after it fires, and a custom prayer
+     * has no timetable to walk a week of. "Next occurrence" is today when the
+     * time is still ahead, otherwise tomorrow.
+     */
+    private fun scheduleCustom(
+        context: Context,
+        prayer: com.mutqin.data.CustomPrayer,
+        week: PrayerWeek,
+        alarmManager: AlarmManager,
+        exact: Boolean,
+        now: Long,
+    ) {
+        val day = week.days.firstOrNull { it.key == todayKey() } ?: week.days.firstOrNull() ?: return
+        val calendar = Calendar.getInstance().apply {
+            clear()
+            set(day.year, day.month - 1, day.day, prayer.hour, prayer.minute)
+            add(Calendar.MINUTE, -LEAD_MINUTES)
+        }
+        if (calendar.timeInMillis <= now) calendar.add(Calendar.DAY_OF_MONTH, 1)
+
+        val pending = customAlarmIntent(context, customRequestCode(prayer.id), prayer.id, prayer.name)
+        try {
+            if (exact) {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    calendar.timeInMillis,
+                    pending,
+                )
+            } else {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    calendar.timeInMillis,
+                    pending,
+                )
+            }
+        } catch (e: SecurityException) {
+            Log.w(TAG, "custom alarm refused for ${prayer.name}", e)
+        }
+    }
+
+    /** Cancel a custom prayer's pending reminder, e.g. after it is deleted. */
+    fun cancelCustom(context: Context, prayer: com.mutqin.data.CustomPrayer) {
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        manager.cancel(customAlarmIntent(context, customRequestCode(prayer.id), prayer.id, prayer.name))
+    }
+
+    private fun todayKey(): String {
+        val calendar = Calendar.getInstance()
+        return "%04d-%02d-%02d".format(
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH) + 1,
+            calendar.get(Calendar.DAY_OF_MONTH),
+        )
+    }
+
+    private fun customAlarmIntent(
+        context: Context,
+        requestCode: Int,
+        id: String,
+        label: String,
+    ): PendingIntent {
+        val intent = Intent(context, SalahAlarmReceiver::class.java).apply {
+            action = ACTION_ALARM + requestCode
+            putExtra(EXTRA_CUSTOM_ID, id)
+            putExtra(EXTRA_LABEL, label)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     /** Forget every reminder, e.g. when the learner switches them off. */
@@ -259,7 +351,7 @@ object SalahReminders {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_salah)
+            .setSmallIcon(R.drawable.ic_notification_memmu)
             .setContentTitle(reminderTitle(prayer))
             .setContentText("Tap to open Salah times.")
             .setStyle(
@@ -285,6 +377,36 @@ object SalahReminders {
     /** `MEMMU says: "Asr in 5 mins - Keep your wudu"`. */
     fun reminderTitle(prayer: Prayer): String =
         "MEMMU says: \"${prayer.label} in $LEAD_MINUTES mins - Keep your wudu\""
+
+    /** The same reminder for a prayer the learner added themselves. */
+    fun showCustom(context: Context, label: String, id: String) {
+        if (!canPost(context)) return
+        ensureChannel(context)
+
+        val open = Intent(context, MainActivity::class.java).apply {
+            data = Uri.parse("mutqin://salah")
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val notificationId = NOTIFICATION_BASE + 100 + (id.hashCode() and 0x3FF)
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification_memmu)
+            .setContentTitle("MEMMU says: \"$label in $LEAD_MINUTES mins\"")
+            .setContentText("Tap to open Salah times.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        }
+    }
 
     // --- state ---------------------------------------------------------------
 

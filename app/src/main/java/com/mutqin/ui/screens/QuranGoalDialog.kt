@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,8 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -376,38 +377,43 @@ private fun StepRange(
     var surahMenu by rememberSaveable { mutableStateOf(false) }
     var juzMenu by rememberSaveable { mutableStateOf(false) }
 
-    if (scope == GoalScope.SURAH) {
-        Box {
-            PickerField(
-                label = "Surah",
-                value = "${surah.id}. ${surah.name} \u00b7 ${surah.nameArabic}",
-                onClick = { surahMenu = true },
+    val surahOptions = remember {
+        bundledSurahs.map { option ->
+            PickerOption(
+                id = option.id,
+                label = "${option.id}. ${option.name}",
+                detail = "${option.nameArabic} \u00b7 ${option.ayahCount} ayat",
             )
-            // No inner scroll column here. `DropdownMenu` already places its
-            // content in a vertically scrollable column, and nesting another
-            // one made Compose measure it with an infinite max height, which
-            // throws and kills the dialog the moment the surah list is opened.
-            DropdownMenu(
-                expanded = surahMenu,
-                onDismissRequest = { surahMenu = false },
-                modifier = Modifier.heightIn(max = 320.dp),
-            ) {
-                bundledSurahs.forEach { option ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                "${option.id}. ${option.name} \u00b7 ${option.ayahCount} ayat",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Ink,
-                            )
-                        },
-                        onClick = {
-                            onChooseSurah(option.id)
-                            surahMenu = false
-                        },
-                    )
-                }
-            }
+        }
+    }
+    val juzOptions = remember {
+        (1..QuranPages.juzCount).map { number ->
+            val pages = QuranPages.pagesOfJuz(number)
+            PickerOption(
+                id = number,
+                label = "Juz $number",
+                detail = "Pages ${pages.first}\u2013${pages.last}",
+            )
+        }
+    }
+
+    if (scope == GoalScope.SURAH) {
+        PickerField(
+            label = "Surah",
+            value = "${surah.id}. ${surah.name} \u00b7 ${surah.nameArabic}",
+            onClick = { surahMenu = true },
+        )
+        if (surahMenu) {
+            PickerDialog(
+                title = "Choose a surah",
+                options = surahOptions,
+                selectedId = surahId,
+                onDismiss = { surahMenu = false },
+                onPick = { id ->
+                    onChooseSurah(id)
+                    surahMenu = false
+                },
+            )
         }
         Row(
             modifier = Modifier
@@ -435,33 +441,22 @@ private fun StepRange(
             modifier = Modifier.padding(top = 6.dp),
         )
     } else {
-        Box {
-            PickerField(
-                label = "Juz",
-                value = "Juz $juz",
-                onClick = { juzMenu = true },
+        PickerField(
+            label = "Juz",
+            value = "Juz $juz",
+            onClick = { juzMenu = true },
+        )
+        if (juzMenu) {
+            PickerDialog(
+                title = "Choose a juz",
+                options = juzOptions,
+                selectedId = juz,
+                onDismiss = { juzMenu = false },
+                onPick = { number ->
+                    onChooseJuz(number)
+                    juzMenu = false
+                },
             )
-            DropdownMenu(
-                expanded = juzMenu,
-                onDismissRequest = { juzMenu = false },
-                modifier = Modifier.heightIn(max = 320.dp),
-            ) {
-                for (number in 1..QuranPages.juzCount) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                "Juz $number",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Ink,
-                            )
-                        },
-                        onClick = {
-                            onChooseJuz(number)
-                            juzMenu = false
-                        },
-                    )
-                }
-            }
         }
         Row(
             modifier = Modifier
@@ -505,6 +500,86 @@ private fun StepRange(
             modifier = Modifier.padding(top = 10.dp),
         )
     }
+}
+
+/** One row in a [PickerDialog]. */
+private data class PickerOption(
+    val id: Int,
+    val label: String,
+    val detail: String,
+)
+
+/**
+ * A list picker that is its own dialog.
+ *
+ * The previous picker was a `DropdownMenu` popup anchored inside this dialog's
+ * own vertically scrolling body: a popup inside a dialog inside a scroll
+ * container, where all three have to agree on a height none of them controls.
+ * It was already documented as throwing on open once, and the crash came back.
+ * This is one window with one explicit height and one `LazyColumn`, so there is
+ * no measurement left to disagree about, and 114 surahs do not all compose at
+ * once.
+ */
+@Composable
+private fun PickerDialog(
+    title: String,
+    options: List<PickerOption>,
+    selectedId: Int,
+    onDismiss: () -> Unit,
+    onPick: (Int) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Cream,
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = Ink,
+            )
+        },
+        text = {
+            LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                items(options, key = { it.id }) { option ->
+                    val selected = option.id == selectedId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) PrimarySoft else Color.Transparent)
+                            .clickable { onPick(option.id) }
+                            .padding(horizontal = 10.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Ink,
+                            )
+                            Text(
+                                text = option.detail,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkSoft,
+                            )
+                        }
+                        if (selected) {
+                            Text(
+                                text = "Selected",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Primary,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = InkSoft)
+            }
+        },
+    )
 }
 
 private fun rangeCount(

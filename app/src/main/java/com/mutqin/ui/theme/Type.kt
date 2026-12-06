@@ -1,6 +1,9 @@
 package com.mutqin.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -104,7 +107,7 @@ val QuranFont = FontFamily(
  */
 val QuranTextStyle = TextStyle(
     fontFamily = QuranFont,
-    fontSize = 26.sp,
+    fontSize = 28.sp,
     lineHeight = 64.sp,
     fontWeight = FontWeight.Normal,
     lineHeightStyle = LineHeightStyle(
@@ -112,3 +115,36 @@ val QuranTextStyle = TextStyle(
         trim = LineHeightStyle.Trim.None,
     ),
 )
+
+/**
+ * The learner's Quran text-size choice, in force for the whole app.
+ *
+ * Provided once in `MainActivity` from the persisted setting, so the reader and
+ * the Halaqa recite page cannot drift apart: change the size in one and the
+ * other renders at the new size the next time it composes.
+ *
+ * A composition local rather than a parameter because `BasicText`'s inline
+ * content, the printed page and the recitation overlays all build Quran styles
+ * deep inside their own call trees; threading a float through every one of them
+ * would be noise, and one missing hop is a screen that silently ignores the
+ * setting.
+ */
+val LocalQuranTextScale = compositionLocalOf { 1f }
+
+/**
+ * [QuranTextStyle] at the learner's chosen size.
+ *
+ * Scaling both the type and the leading keeps the diacritic clearance the base
+ * style was built around — scaling only the font size collapses the tashkeel
+ * stack into the line above at LARGE.
+ */
+@Composable
+@ReadOnlyComposable
+fun scaledQuranStyle(): TextStyle {
+    val scale = LocalQuranTextScale.current
+    if (scale == 1f) return QuranTextStyle
+    return QuranTextStyle.copy(
+        fontSize = QuranTextStyle.fontSize * scale,
+        lineHeight = QuranTextStyle.lineHeight * scale,
+    )
+}

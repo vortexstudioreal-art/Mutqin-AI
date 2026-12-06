@@ -16,7 +16,7 @@ package com.mutqin.core.recite
  * ## Tuning warning
  * These values were originally tuned against **ElevenLabs Scribe v2** MSA
  * output (see `PHONEME_MAP` below). The native app now recognises with
- * **Mutqin AI** — Whisper Tiny fine-tuned by Tarteel AI on Quranic recitation —
+ * **Mutqin** — Whisper Tiny fine-tuned by Tarteel AI on Quranic recitation —
  * which has a different error profile: it keeps tashkeel, writes a long ā
  * inconsistently, and occasionally emits a stock Quranic phrase at the end of a
  * segment.

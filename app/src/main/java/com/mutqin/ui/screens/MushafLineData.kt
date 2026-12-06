@@ -36,7 +36,10 @@ internal object MushafLineData {
     /** Lines for [page] (1-based), or null when the layout asset is unusable. */
     @Synchronized
     fun lines(context: Context, page: Int): Array<IntArray>? {
-        if (page !in 1..604) return null
+        // The asset's own page count is the authority. A hard-coded 604 meant
+        // the last printed pages fell through to the flowing fallback, which is
+        // why An-Nas appeared on "a page of its own" instead of sharing the
+        // page with Al-Falaq and Al-Ikhlas as the mushaf prints it.
         val loaded = pages ?: load(context) ?: return null
         return loaded.getOrNull(page - 1)
     }

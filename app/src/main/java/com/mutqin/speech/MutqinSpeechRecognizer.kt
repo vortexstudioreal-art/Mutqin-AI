@@ -20,7 +20,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Mutqin AI: offline Arabic recognition with the app's own Quran-tuned model.
+ * Mutqin: offline Arabic recognition with the app's own Quran-tuned model.
  *
  * ## Why this engine
  *
@@ -165,7 +165,7 @@ class MutqinSpeechRecognizer(
             onError(
                 SpeechError(
                     SpeechErrorCode.UNAVAILABLE,
-                    "Mutqin AI's Arabic model is not downloaded yet. Set it up once in Settings.",
+                    "Mutqin's Arabic model is not downloaded yet. Set it up once in Settings.",
                 ),
             )
             return
@@ -199,7 +199,7 @@ class MutqinSpeechRecognizer(
                 Log.e(TAG, "model load failed", e)
                 MutqinStatus.error = e.message ?: e.javaClass.simpleName
                 MutqinStatus.line = "Could not load the model"
-                fail(e.message ?: "Mutqin AI failed to start.")
+                fail(e.message ?: "Mutqin failed to start.")
             }
         }, "mutqin-ai-load").apply {
             isDaemon = true
@@ -242,7 +242,7 @@ class MutqinSpeechRecognizer(
             Log.i(TAG, "listening (model=${MutqinModel.TOTAL_MB}MB, threads=$THREADS)")
         } catch (e: Throwable) {
             Log.e(TAG, "start failed", e)
-            fail(e.message ?: "Mutqin AI failed to start.")
+            fail(e.message ?: "Mutqin failed to start.")
         }
     }
 
@@ -372,7 +372,7 @@ class MutqinSpeechRecognizer(
             loadShared(context)
         } catch (e: Throwable) {
             Log.e(TAG, "model load failed while decoding", e)
-            fail(e.message ?: "Mutqin AI could not load its model.")
+            fail(e.message ?: "Mutqin could not load its model.")
             return
         }
         val startedAt = SystemClock.elapsedRealtime()
@@ -410,7 +410,7 @@ class MutqinSpeechRecognizer(
             onTranscript?.invoke(committed.toString())
         } catch (e: Throwable) {
             Log.e(TAG, "decode failed", e)
-            fail(e.message ?: "Mutqin AI could not decode that.")
+            fail(e.message ?: "Mutqin could not decode that.")
         }
     }
 
@@ -698,7 +698,7 @@ class MutqinSpeechRecognizer(
                 MutqinStatus.error = null
                 val recognizer = OfflineRecognizer(config = config(context))
                 val elapsed = SystemClock.elapsedRealtime() - startedAt
-                Log.i(TAG, "Mutqin AI ready in ${elapsed}ms")
+                Log.i(TAG, "Mutqin ready in ${elapsed}ms")
                 MutqinStatus.line = "Ready (${elapsed}ms)"
                 MutqinStatus.ready = true
                 MutqinStatus.decoder = "whisper-tiny-ar-quran int8"
@@ -733,7 +733,7 @@ class MutqinSpeechRecognizer(
 }
 
 /**
- * Live status of Mutqin AI, for the Speech Engine diagnostics card.
+ * Live status of Mutqin, for the Speech Engine diagnostics card.
  *
  * A plain mutable object rather than Compose state: the recogniser lives in a
  * ViewModel that may be gone by the time Settings is opened, and the speech

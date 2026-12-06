@@ -362,12 +362,81 @@ fun ReciteScreen(
     onOpenSurah: (Int) -> Unit,
     onBack: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val audioStore = remember(context) { com.mutqin.audio.AudioStoreHolder.get(context) }
     PageScaffold(
         title = "Recite",
         subtitle = "All 114 surahs",
         headerAccessory = { BackButton(onBack) },
     ) {
-        ReciteSurahList(onOpenSurah = onOpenSurah)
+        Column(Modifier.fillMaxSize()) {
+            DownloadAllCard(
+                audioStore = audioStore,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            )
+            ReciteSurahList(
+                onOpenSurah = onOpenSurah,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+/**
+ * One download for the whole recitation.
+ *
+ * The per-surah download still exists in the reader; this is the other intent —
+ * "make the Quran available offline" — which used to mean opening 114 screens.
+ */
+@Composable
+private fun DownloadAllCard(
+    audioStore: com.mutqin.audio.AudioStore,
+    modifier: Modifier = Modifier,
+) {
+    val revision = audioStore.revision
+    val bulk = audioStore.bulk
+    val totalSurahs = remember { bundledSurahs.size }
+    val storedSurahs = remember(revision, totalSurahs) {
+        bundledSurahs.count { audioStore.isComplete(it) }
+    }
+
+    AppCard(modifier = modifier.fillMaxWidth(), container = PrimarySoft) {
+        Column {
+            Text(
+                text = if (storedSurahs == totalSurahs) "The recitation is offline" else "Recitation audio",
+                style = MaterialTheme.typography.titleMedium,
+                color = Ink,
+            )
+            Text(
+                text = when {
+                    bulk?.running == true ->
+                        "Downloading ${bulk.done} of ${bulk.total} ayat · ${storedSurahs} of $totalSurahs surahs"
+                    bulk?.failed != null -> bulk.failed
+                    storedSurahs == totalSurahs -> "All 114 surahs are on this device. Listening works with no connection."
+                    else -> "$storedSurahs of $totalSurahs surahs downloaded. Mishary Alafasy, one download then offline."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = InkSoft,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            if (bulk?.running == true) {
+                ProgressBar(
+                    progress = bulk.fraction,
+                    modifier = Modifier.padding(top = 8.dp),
+                    progressColor = Primary,
+                )
+                TextButton(onClick = { audioStore.cancelDownloadAll() }) {
+                    Text("Cancel", color = InkSoft)
+                }
+            } else if (storedSurahs < totalSurahs) {
+                TextButton(
+                    onClick = { audioStore.downloadAll() },
+                    enabled = bulk?.running != true,
+                ) {
+                    Text("Download the whole recitation", color = Primary)
+                }
+            }
+        }
     }
 }
 
@@ -412,6 +481,7 @@ internal fun BackButton(onBack: () -> Unit) {
 internal fun ReciteSurahList(
     onOpenSurah: (Int) -> Unit,
     placeholder: String = "Search surah name or number",
+    modifier: Modifier = Modifier,
 ) {
     val surahs = remember { bundledSurahs }
     var query by rememberSaveable { mutableStateOf("") }
@@ -430,7 +500,7 @@ internal fun ReciteSurahList(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = LIST_BOTTOM_PADDING),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

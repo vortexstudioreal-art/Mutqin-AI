@@ -48,6 +48,17 @@ data class MemmuReply(
     val passages: List<MemmuPassage>,
     /** False when the question found nothing, so the UI can label it honestly. */
     val grounded: Boolean,
+    /**
+     * How to read what follows, in two or three sentences.
+     *
+     * This is written from the shape of the answer — one verse, one narration,
+     * or both — and never from outside the bundled text. It exists because a
+     * list of references alone tells a learner what to read but not how the
+     * pieces fit together.
+     */
+    val explanation: String = "",
+    /** Other themes the app holds that are close to this question, as chips. */
+    val related: List<String> = emptyList(),
 )
 
 /**
@@ -297,6 +308,7 @@ private val passages: List<Pair<MemmuPassage, String>> by lazy {
             topic = hadith.topic.label,
             body = hadith.text,
             reference = "${hadith.source} · narrated by ${hadith.narrator}",
+            arabic = hadith.arabic.ifBlank { null },
         )
         passage to haystack(
             hadith.topic.label,
@@ -351,6 +363,11 @@ object Memmu {
 
         explicitAyah(question)?.let { (surah, ayah) -> return ayahReply(surah, ayah) }
 
+        // Questions about the mushaf itself are facts the app holds, not themes
+        // to search for. They are answered from the bundled surah table so the
+        // figures cannot drift from the text on the Quran screens.
+        factReply(lowered)?.let { return it }
+
         if (lowered.contains("surah") || lowered.contains("chapter") ||
             lowered.contains("how many ayat")
         ) {
@@ -365,18 +382,32 @@ object Memmu {
             .filter { it.second >= THRESHOLD }
             .sortedByDescending { it.second }
 
-        if (ranked.isEmpty()) return unknown()
+        if (ranked.isEmpty()) {
+            // A specific question often uses one word the collection spells
+            // differently. Rather than refuse outright, hand back the single
+            // closest passage and say plainly that it is a nearest match, not
+            // an answer — the reader can then judge it against the reference.
+            val closest = passages
+                .map { (passage, hay) -> passage to score(tokens, hay) }
+                .filter { it.second > 0 }
+                .maxByOrNull { it.second }
+            return if (closest == null) unknown() else closestReply(closest.first)
+        }
 
         val chosen = choose(ranked)
         val topics = chosen.map { it.topic }.distinct()
         val references = chosen.joinToString("; ") { it.reference }
+        val related = ranked.map { it.first.topic }
+            .distinct()
+            .filter { it !in topics }
+            .take(3)
 
         val lead = when {
-            chosen.any { it.arabic != null } && chosen.any { it.arabic == null } ->
+            chosen.any { it.surahId > 0 } && chosen.any { it.surahId == 0 } ->
                 "On ${topics.joinToString(" and ").lowercase()}, the Qur'an and the " +
                     "hadith in this app say this."
 
-            chosen.any { it.arabic != null } ->
+            chosen.any { it.surahId > 0 } ->
                 "On ${topics.joinToString(" and ").lowercase()}, this is what the " +
                     "Qur'an says."
 
@@ -395,7 +426,52 @@ object Memmu {
             append('.')
         }
 
-        return MemmuReply(text = kept, passages = chosen, grounded = true)
+        return MemmuReply(
+            text = kept,
+            passages = chosen,
+            grounded = true,
+            explanation = explain(chosen, topics),
+            related = related,
+        )
+    }
+
+    /**
+     * How the chosen passages fit together, said honestly.
+     *
+     * Deliberately about the *shape* of the answer rather than its content: how
+     * many verses, how many narrations, and which to read first. Anything more
+     * would be commentary, and commentary is exactly what this engine refuses
+     * to invent.
+     */
+    private fun explain(chosen: List<MemmuPassage>, topics: List<String>): String {
+        val verses = chosen.count { it.surahId > 0 }
+        val narrations = chosen.size - verses
+        val about = topics.joinToString(" and ").lowercase()
+        return buildString {
+            when {
+                verses > 0 && narrations > 0 ->
+                    append("The Qur'an sets the principle on $about, and the narration ")
+                        .append("shows what it looks like in a life. Read the verse first — ")
+                        .append("its Arabic is the app's verified mushaf text — then the ")
+                        .append("hadith, and check the collection named under it.")
+                verses > 1 ->
+                    append("Both passages are Qur'anic, on $about. The second widens the ")
+                        .append("first rather than repeating it, so read them in order and ")
+                        .append("open each reference to see what surrounds it.")
+                verses == 1 ->
+                    append("This is the closest verse the app holds on $about. The Arabic ")
+                        .append("is the bundled mushaf text and the line beneath it is an ")
+                        .append("approximate transliteration, not a translation.")
+                else ->
+                    append("These are narrations rather than verses, on $about. The app ")
+                        .append("keeps their English wording and names the collection and ")
+                        .append("the Companion who reported each one, so you can check the ")
+                        .append("chain before quoting it.")
+            }
+            if (chosen.isNotEmpty()) {
+                append(" Nothing here is my own wording.")
+            }
+        }
     }
 
     /**
@@ -409,8 +485,8 @@ object Memmu {
         val best = ranked.first().second
         val top = ranked.filter { it.second >= maxOf(THRESHOLD, best - 3) }
         val chosen = mutableListOf<MemmuPassage>()
-        top.firstOrNull { it.first.arabic != null }?.let { chosen += it.first }
-        top.firstOrNull { it.first.arabic == null && chosen.none { c -> c.reference == it.first.reference } }
+        top.firstOrNull { it.first.surahId > 0 }?.let { chosen += it.first }
+        top.firstOrNull { it.first.surahId == 0 && chosen.none { c -> c.reference == it.first.reference } }
             ?.let { chosen += it.first }
         for (candidate in top) {
             if (chosen.size >= MAX_PASSAGES) break
@@ -418,6 +494,88 @@ object Memmu {
         }
         return chosen
     }
+
+    // --- facts about the mushaf ----------------------------------------------
+
+    /**
+     * Questions whose answer is a property of the bundled mushaf.
+     *
+     * "How many ayat in the Qur'an" is a specific question with a checkable
+     * answer, and it would be dishonest to answer it with a verse about
+     * patience. These are read from the same surah table the Quran screens
+     * draw, so no figure here can disagree with the text beside it.
+     */
+    private fun factReply(lowered: String): MemmuReply? {
+        val talksAboutSurah = lowered.contains("surah") || lowered.contains("chapter")
+        val talksAboutAyah = lowered.contains("ayah") || lowered.contains("ayat") ||
+            lowered.contains("verse")
+        // A named surah gets the fuller description later in answer().
+        if (talksAboutSurah && matchSurah(lowered) != null) return null
+
+        val first = bundledSurahs.firstOrNull()
+        val last = bundledSurahs.lastOrNull()
+        val longest = bundledSurahs.maxByOrNull { it.ayahCount }
+        val shortest = bundledSurahs.minByOrNull { it.ayahCount }
+        val totalAyat = bundledSurahs.sumOf { it.ayahCount }
+
+        if (talksAboutSurah && (lowered.contains("first") || lowered.contains("opens")) &&
+            first != null
+        ) {
+            return surahReply(first)
+        }
+        if (talksAboutSurah && (lowered.contains("last") || lowered.contains("final")) &&
+            last != null
+        ) {
+            return surahReply(last)
+        }
+        if (talksAboutSurah && lowered.contains("longest") && longest != null) {
+            return fact("The longest surah is ${longest.name}, with ${longest.ayahCount} ayat.")
+        }
+        if (talksAboutSurah &&
+            (lowered.contains("shortest") || lowered.contains("fewest")) &&
+            shortest != null
+        ) {
+            return fact("The shortest surah is ${shortest.name}, with ${shortest.ayahCount} ayat.")
+        }
+        if (lowered.contains("how many surah") || lowered.contains("how many chapter")) {
+            return fact(
+                "This app carries the whole mushaf: ${bundledSurahs.size} surahs and " +
+                    "$totalAyat ayat, read from the bundled Uthmani text.",
+            )
+        }
+        if (talksAboutAyah && (lowered.contains("how many") || lowered.contains("total"))) {
+            return fact(
+                "The mushaf in this app holds $totalAyat ayat across " +
+                    "${bundledSurahs.size} surahs. The figure is counted from the " +
+                    "bundled text itself, not quoted from a table.",
+            )
+        }
+        return null
+    }
+
+    /** A factual answer that has no passage to quote. */
+    private fun fact(text: String) = MemmuReply(
+        text = text,
+        passages = emptyList(),
+        grounded = true,
+    )
+
+    /**
+     * The nearest passage when nothing passed the threshold.
+     *
+     * Said as a nearest match, in the answer and in the explanation: a reader
+     * must never mistake a weak retrieval for a ruling on their question.
+     */
+    private fun closestReply(passage: MemmuPassage) = MemmuReply(
+        text = "I do not hold a passage that answers that directly, and I will not " +
+            "compose one. The closest text in this app is below — take it as the " +
+            "nearest it gets. Reference: ${passage.reference}.",
+        passages = listOf(passage),
+        grounded = true,
+        explanation = "This is the closest match the app could find, not an answer " +
+            "to your question. If it does not answer you, the app does not hold " +
+            "the answer. Nothing here is my own wording.",
+    )
 
     // --- explicit references -------------------------------------------------
 

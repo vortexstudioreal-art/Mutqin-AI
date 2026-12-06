@@ -57,12 +57,29 @@ class HifzPlanTest {
     }
 
     @Test
-    fun `schedules Manzil weekly while Sabaq and Sabqi are due each day`() {
+    fun `schedules Manzil with a growing gap while Sabaq and Sabqi are due each day`() {
         val sessions = listOf(session(HifzBlockId.MANZIL, "2026-10-01"))
         assertTrue(isBlockDue(sessions, HifzBlockId.SABAQ, "2026-10-07"))
         assertTrue(isBlockDue(sessions, HifzBlockId.SABQI, "2026-10-07"))
-        assertFalse(isBlockDue(sessions, HifzBlockId.MANZIL, "2026-10-07"))
-        assertTrue(isBlockDue(sessions, HifzBlockId.MANZIL, "2026-10-08"))
+        // The day it was practised does not count; the first long-term review
+        // is the next day, not a week later.
+        assertFalse(isBlockDue(sessions, HifzBlockId.MANZIL, "2026-10-01"))
+        assertTrue(isBlockDue(sessions, HifzBlockId.MANZIL, "2026-10-02"))
+    }
+
+    @Test
+    fun `expands the Manzil gap after passes and resets it after a weak attempt`() {
+        val twoPasses = listOf(
+            session(HifzBlockId.MANZIL, "2026-10-01").copy(accuracy = 90.0),
+            session(HifzBlockId.MANZIL, "2026-10-02").copy(accuracy = 90.0),
+        )
+        assertEquals(3, reviewGapDays(2))
+        assertFalse(isBlockDue(twoPasses, HifzBlockId.MANZIL, "2026-10-04"))
+        assertTrue(isBlockDue(twoPasses, HifzBlockId.MANZIL, "2026-10-05"))
+
+        val weak = twoPasses + session(HifzBlockId.MANZIL, "2026-10-05").copy(accuracy = 40.0)
+        assertEquals(1, reviewGapDays(0))
+        assertTrue(isBlockDue(weak, HifzBlockId.MANZIL, "2026-10-06"))
     }
 
     @Test

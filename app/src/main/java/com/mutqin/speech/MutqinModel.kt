@@ -15,7 +15,7 @@ import java.util.zip.ZipInputStream
 import kotlin.coroutines.coroutineContext
 
 /**
- * The Mutqin AI model: three files on disk, downloaded once.
+ * The Mutqin model: three files on disk, downloaded once.
  *
  * ## What it is
  *
@@ -422,7 +422,7 @@ object MutqinModel {
             }
 
             if (found == 0) {
-                throw IOException("That zip does not contain a Mutqin AI model")
+                throw IOException("That zip does not contain a Mutqin model")
             }
             if (!isInstalled(context)) {
                 onProgress(

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,11 +28,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -57,11 +63,13 @@ import com.mutqin.core.salah.DEFAULT_PRAYER_PLACE
 import com.mutqin.core.salah.PRAYER_CITIES
 import com.mutqin.core.salah.Prayer
 import com.mutqin.core.salah.PrayerDay
+import com.mutqin.core.salah.PrayerMethod
 import com.mutqin.core.salah.PrayerPlace
 import com.mutqin.core.salah.PrayerWeek
 import com.mutqin.core.salah.buildPrayerWeek
 import com.mutqin.core.salah.formatClock
 import com.mutqin.core.salah.qiblaBearing
+import com.mutqin.core.salah.windowFor
 import com.mutqin.data.StoreHolder
 import com.mutqin.salah.SalahLocation
 import com.mutqin.salah.SalahReminders
@@ -110,10 +118,24 @@ fun SalahScreen() {
     var locating by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var showCities by remember { mutableStateOf(false) }
+    var showMethodPicker by remember { mutableStateOf(false) }
+    var showAddPrayer by remember { mutableStateOf(false) }
+    // Calculation, reminders and provenance are settings, not the timetable.
+    // They are one tap away instead of three more cards between the learner and
+    // the times they opened this tab for.
+    var showSettings by remember { mutableStateOf(false) }
     var selectedKey by remember { mutableStateOf(clock.key) }
     // Set by "Use my location" when the permission is missing; a LaunchedEffect
     // below owns the launcher, which is declared after these local functions.
     var requestPermission by remember { mutableStateOf(false) }
+
+    // Captured here so the timetable, the placeholder week and the settings
+    // card all read the same pair; reading the store twice could rebuild with a
+    // method the radio has already left.
+    val method = store.prayerCalculation
+    val offsetMinutes = store.prayerOffsetMinutes
+    val signature = "${method.id}:$offsetMinutes"
+    var calcSignature by remember { mutableStateOf(signature) }
 
     fun buildAndSave(place: PrayerPlace) {
         store.savePrayerWeek(
@@ -124,9 +146,12 @@ fun SalahScreen() {
                 day = clock.day,
                 timezone = clock.timezoneHours,
                 computedAtMillis = System.currentTimeMillis(),
+                method = method,
+                offsetMinutes = offsetMinutes,
             ),
         )
         selectedKey = clock.key
+        calcSignature = signature
     }
 
     fun refreshFromDevice() {
@@ -215,6 +240,19 @@ fun SalahScreen() {
         }
     }
 
+    // A changed convention or adjustment must apply to the times already on
+    // screen, not only to the next fresh week. Rebuilding for the cached place
+    // keeps the location the learner has and changes only what they changed.
+    LaunchedEffect(store.prayerMethod, store.prayerOffsetMinutes) {
+        if (signature == calcSignature) return@LaunchedEffect
+        val place = cached?.place ?: chosen
+        if (place != null) {
+            buildAndSave(place)
+        } else {
+            calcSignature = signature
+        }
+    }
+
     // One automatic decision per app open: keep a fresh cache, rebuild for a
     // chosen city, refresh from the device, or ask once.
     LaunchedEffect(clock.key) {
@@ -236,13 +274,15 @@ fun SalahScreen() {
     }
 
     val fallbackPlace = chosen ?: DEFAULT_PRAYER_PLACE
-    val placeholderWeek = remember(clock.key, fallbackPlace) {
+    val placeholderWeek = remember(clock.key, fallbackPlace, signature) {
         buildPrayerWeek(
             place = fallbackPlace,
             year = clock.year,
             month = clock.month,
             day = clock.day,
             timezone = clock.timezoneHours,
+            method = method,
+            offsetMinutes = offsetMinutes,
         )
     }
     val week = cached ?: placeholderWeek
@@ -254,7 +294,21 @@ fun SalahScreen() {
     val bearing = remember(week.place.latitude, week.place.longitude) {
         qiblaBearing(week.place.latitude, week.place.longitude)
     }
-    val azimuth = rememberCompassAzimuth()
+    // The device's heading is measured from MAGNETIC north; the qibla bearing is
+    // from TRUE north. In West Africa those differ by several degrees, which is
+    // enough to aim at the wrong wall. `GeomagneticField` gives the local
+    // declination, and adding it turns the sensor's answer into a true heading.
+    val declination = remember(week.place.latitude, week.place.longitude) {
+        runCatching {
+            android.hardware.GeomagneticField(
+                week.place.latitude.toFloat(),
+                week.place.longitude.toFloat(),
+                0f,
+                System.currentTimeMillis(),
+            ).declination
+        }.getOrDefault(0f)
+    }
+    val azimuth = rememberCompassAzimuth(declination)
 
     // --- reminders -------------------------------------------------------
     //
@@ -271,7 +325,7 @@ fun SalahScreen() {
             SalahReminders.ensureChannel(context)
         } else {
             notice = "Reminders need notification permission. You can grant it later in " +
-                "Settings → Apps → Mutqin AI → Notifications."
+                "Settings → Apps → Mutqin → Notifications."
         }
     }
 
@@ -286,8 +340,8 @@ fun SalahScreen() {
             notificationsAllowed -> store.setRemindersEnabled(true)
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
                 notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else -> notice = "Notifications are blocked for Mutqin AI. Turn them on in " +
-                "Settings → Apps → Mutqin AI → Notifications."
+            else -> notice = "Notifications are blocked for Mutqin. Turn them on in " +
+                "Settings → Apps → Mutqin → Notifications."
         }
     }
 
@@ -336,14 +390,6 @@ fun SalahScreen() {
                 )
             }
 
-            item {
-                SalahWindowCard(
-                    times = day.times,
-                    nowHour = nowHours,
-                    isToday = isToday,
-                )
-            }
-
             notice?.let { message ->
                 item { SalahNoteCard(text = message, tone = Gold) }
             }
@@ -352,11 +398,25 @@ fun SalahScreen() {
             item {
                 AppCard {
                     Column {
-                        Text(
-                            text = if (isToday) clock.gregorian else dayLabel(day),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = InkFaint,
-                        )
+                        // Date and clock are one line: they were two cards before,
+                        // and a timetable that spends a card telling you the date
+                        // has one too many.
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (isToday) clock.gregorian else dayLabel(day),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkFaint,
+                            )
+                            Text(
+                                text = "%02d:%02d".format(nowMinute / 60, nowMinute % 60),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Primary,
+                            )
+                        }
                         Spacer(Modifier.size(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -374,11 +434,176 @@ fun SalahScreen() {
                         }
                         Spacer(Modifier.size(12.dp))
                         PRAYER_ROWS.forEach { prayer ->
+                            val window = remember(day, prayer) { day.times.windowFor(prayer) }
                             PrayerRow(
                                 prayer = prayer,
                                 time = formatClock(day.times.hours(prayer)),
+                                window = window?.let {
+                                    "${formatClock(it.start)} – ${formatClock(it.end)}"
+                                },
                                 isNext = prayer == next,
                             )
+                        }
+                    }
+                }
+            }
+
+            // --- the learner's own prayers ------------------------------------
+            item {
+                AppCard {
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Your prayers",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Ink,
+                            )
+                            TextButton(onClick = { showAddPrayer = true }) {
+                                Text("Add", color = Primary)
+                            }
+                        }
+                        Text(
+                            text = if (store.customPrayers.isEmpty()) {
+                                "Add Nafil, Duha, Tahajjud or Witr. The bell reminds you; " +
+                                    "the screen icon shows the time over the app."
+                            } else {
+                                "The bell reminds you five minutes before. The screen icon " +
+                                    "shows the prayer over the app while it is open."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = InkFaint,
+                            modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                        store.customPrayers.forEach { custom ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = custom.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Ink,
+                                    )
+                                    Text(
+                                        text = custom.clock,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = InkSoft,
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    store.setCustomPrayerRemind(custom.id, !custom.remind)
+                                }) {
+                                    Icon(
+                                        Icons.Filled.Notifications,
+                                        contentDescription = if (custom.remind) {
+                                            "Reminder on for ${custom.name}"
+                                        } else {
+                                            "Reminder off for ${custom.name}"
+                                        },
+                                        tint = if (custom.remind) Primary else InkFaint.copy(alpha = 0.45f),
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    store.setCustomPrayerOverlay(custom.id, !custom.overlay)
+                                }) {
+                                    Icon(
+                                        Icons.Filled.Fullscreen,
+                                        contentDescription = if (custom.overlay) {
+                                            "Salah time shows over the app for ${custom.name}"
+                                        } else {
+                                            "Salah time is hidden for ${custom.name}"
+                                        },
+                                        tint = if (custom.overlay) Primary else InkFaint.copy(alpha = 0.45f),
+                                    )
+                                }
+                                IconButton(onClick = { store.removeCustomPrayer(custom.id) }) {
+                                    Icon(
+                                        Icons.Filled.Delete,
+                                        contentDescription = "Remove ${custom.name}",
+                                        tint = InkFaint,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                TextButton(
+                    onClick = { showSettings = !showSettings },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = if (showSettings) "Hide timetable settings" else "Timetable settings & calculation",
+                        color = Primary,
+                    )
+                }
+            }
+
+            if (showSettings) {
+            // --- calculation --------------------------------------------------
+            //
+            // Fajr and Isha are angles, and a screen that silently picked one
+            // will read as "early" to anyone comparing it with their masjid.
+            // Both the convention and a plain minute adjustment are visible
+            // here, and changing either recalculates the week in place.
+            item {
+                AppCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Calculation",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Ink,
+                        )
+                        Text(
+                            text = method.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = InkSoft,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                        TextButton(onClick = { showMethodPicker = true }) {
+                            Text("Change method", color = Primary)
+                        }
+                        HorizontalRule()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "Minutes after the calculated time",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Ink,
+                                )
+                                Text(
+                                    text = if (offsetMinutes == 0) {
+                                        "No adjustment. Add a few minutes to match your masjid."
+                                    } else {
+                                        "${if (offsetMinutes > 0) "+" else ""}$offsetMinutes minutes " +
+                                            "on every prayer."
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkFaint,
+                                )
+                            }
+                            TextButton(
+                                onClick = { store.changePrayerOffset(offsetMinutes - 1) },
+                                enabled = offsetMinutes > -15,
+                            ) { Text("−", color = Primary) }
+                            Text(
+                                text = "${if (offsetMinutes > 0) "+" else ""}$offsetMinutes",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Primary,
+                            )
+                            TextButton(
+                                onClick = { store.changePrayerOffset(offsetMinutes + 1) },
+                                enabled = offsetMinutes < 30,
+                            ) { Text("+", color = Primary) }
                         }
                     }
                 }
@@ -429,7 +654,7 @@ fun SalahScreen() {
                         // five minutes and quietly delivers twenty.
                         if (!SalahReminders.canScheduleExact(context)) {
                             Text(
-                                text = "Exact alarms are off for Mutqin AI, so a reminder may " +
+                                text = "Exact alarms are off for Mutqin, so a reminder may " +
                                     "arrive a few minutes late.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Gold,
@@ -488,7 +713,18 @@ fun SalahScreen() {
                     }
                 }
             }
+            }
         }
+    }
+
+    if (showAddPrayer) {
+        AddCustomPrayerDialog(
+            onDismiss = { showAddPrayer = false },
+            onAdd = { name, hour, minute ->
+                store.addCustomPrayer(name, hour, minute)
+                showAddPrayer = false
+            },
+        )
     }
 
     if (showCities) {
@@ -504,6 +740,57 @@ fun SalahScreen() {
             onUseLocation = {
                 showCities = false
                 useMyLocation()
+            },
+        )
+    }
+
+    if (showMethodPicker) {
+        AlertDialog(
+            onDismissRequest = { showMethodPicker = false },
+            containerColor = Cream,
+            title = { Text("Calculation method", color = Ink) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    PrayerMethod.all.forEach { option ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (option.id == method.id) PrimarySoft else Color.Transparent,
+                                )
+                                .clickable {
+                                    showMethodPicker = false
+                                    store.changePrayerMethod(option.id)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = option.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (option.id == method.id) Primary else Ink,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (option.id == method.id) {
+                                Text("Selected", style = MaterialTheme.typography.labelSmall, color = Primary)
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Fajr and Isha are defined by the sun's angle below the horizon; " +
+                            "conventions chose different angles. Your masjid's adhan is the " +
+                            "final authority — use the minute adjustment to match it.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InkFaint,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMethodPicker = false }) {
+                    Text("Close", color = Primary)
+                }
             },
         )
     }
@@ -540,6 +827,17 @@ fun SalahScreen() {
             },
         )
     }
+}
+
+@Composable
+private fun HorizontalRule() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .height(1.dp)
+            .background(InkFaint.copy(alpha = 0.2f)),
+    )
 }
 
 private val PRAYER_ROWS = listOf(
@@ -596,6 +894,69 @@ private fun SalahNoteCard(text: String, tone: Color) {
             color = tone,
         )
     }
+}
+
+/** Name and clock time for a prayer the learner is adding themselves. */
+@Composable
+private fun AddCustomPrayerDialog(
+    onDismiss: () -> Unit,
+    onAdd: (String, Int, Int) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var hour by remember { mutableIntStateOf(6) }
+    var minute by remember { mutableIntStateOf(0) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Cream,
+        title = { Text("Add a prayer", color = Ink) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(28) },
+                    singleLine = true,
+                    label = { Text("Name") },
+                    placeholder = { Text("Nafil, Duha, Witr\u2026") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                Text("Time", style = MaterialTheme.typography.labelMedium, color = InkFaint)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = { hour = (hour + 23) % 24 }) { Text("−", color = Primary) }
+                    Text(
+                        text = "%02d".format(hour),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Primary,
+                    )
+                    TextButton(onClick = { hour = (hour + 1) % 24 }) { Text("+", color = Primary) }
+                    Text(":", style = MaterialTheme.typography.headlineSmall, color = InkFaint)
+                    TextButton(onClick = { minute = (minute + 55) % 60 }) { Text("−", color = Primary) }
+                    Text(
+                        text = "%02d".format(minute),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Primary,
+                    )
+                    TextButton(onClick = { minute = (minute + 5) % 60 }) { Text("+", color = Primary) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onAdd(name, hour, minute) },
+                enabled = name.isNotBlank(),
+            ) {
+                Text("Add", color = Primary)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = InkFaint) }
+        },
+    )
 }
 
 /** Pick a city when there is no usable fix. Same timetable, different place. */
@@ -679,7 +1040,12 @@ private fun CityPickerDialog(
  * length while the phone is on a table.
  */
 @Composable
-private fun PrayerRow(prayer: Prayer, time: String, isNext: Boolean) {
+private fun PrayerRow(
+    prayer: Prayer,
+    time: String,
+    window: String?,
+    isNext: Boolean,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -691,24 +1057,38 @@ private fun PrayerRow(prayer: Prayer, time: String, isNext: Boolean) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = prayer.label,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (isNext) Primary else Ink,
-                fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Normal,
-            )
-            if (isNext) {
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Primary)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                ) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "NEXT",
+                        text = prayer.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isNext) Primary else Ink,
+                        fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                    if (isNext) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Primary)
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = "NEXT",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                    }
+                }
+                // The window, not just the start. A learner asked for this
+                // twice: the adhan time alone does not say when the prayer is
+                // over, and the end is what the rest of the screen reasons about.
+                if (window != null) {
+                    Text(
+                        text = "Window $window",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = InkFaint,
                     )
                 }
             }
@@ -798,11 +1178,11 @@ private class ClockSnapshot {
  * at the true bearing with no phone heading applied.
  */
 @Composable
-private fun rememberCompassAzimuth(): Float {
+private fun rememberCompassAzimuth(declination: Float): Float {
     val context = LocalContext.current
     var azimuth by remember { mutableFloatStateOf(0f) }
 
-    DisposableEffect(context) {
+    DisposableEffect(context, declination) {
         val manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         val sensor = manager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         if (manager == null || sensor == null) return@DisposableEffect onDispose { }
@@ -821,7 +1201,9 @@ private fun rememberCompassAzimuth(): Float {
                     remapped,
                 )
                 SensorManager.getOrientation(remapped, orientation)
-                val raw = ((Math.toDegrees(orientation[0].toDouble()) + 360.0) % 360.0).toFloat()
+                // True heading = magnetic heading + east declination.
+                val raw = ((Math.toDegrees(orientation[0].toDouble()) + declination + 360.0) % 360.0)
+                    .toFloat()
 
                 // Shortest-path smoothing, so 359° → 1° does not swing the card
                 // all the way round.

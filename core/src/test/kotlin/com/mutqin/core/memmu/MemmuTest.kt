@@ -16,6 +16,9 @@ class MemmuTest {
         assertTrue(reply.text.contains("Reference:"))
         assertTrue(reply.passages.any { it.arabic != null })
         assertTrue(reply.passages.all { it.reference.isNotBlank() })
+        // The answer explains how to read what it returned, not just cites it.
+        assertTrue(reply.explanation.length > 40)
+        assertTrue(reply.explanation.contains("Nothing here is my own wording"))
     }
 
     @Test
@@ -24,6 +27,9 @@ class MemmuTest {
         assertTrue(reply.passages.isNotEmpty())
         assertTrue(reply.passages.size <= 3)
         assertTrue(reply.passages.any { it.arabic != null })
+        assertTrue(reply.explanation.isNotBlank())
+        assertTrue(reply.related.size <= 3)
+        assertTrue(reply.related.none { it in reply.passages.map { p -> p.topic } })
     }
 
     @Test

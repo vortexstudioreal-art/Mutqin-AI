@@ -189,12 +189,12 @@ object QuranGoalReminders {
 
         val title = "${goal.type.label}: ${goal.range.label()}"
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_salah)
+            .setSmallIcon(R.drawable.ic_notification_memmu)
             .setContentTitle(title)
             .setContentText("MEMMU says: a few minutes for your Quran goal.")
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
-                    "$title — open Mutqin AI and keep the promise you made to yourself.",
+                    "$title — open Mutqin and keep the promise you made to yourself.",
                 ),
             )
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

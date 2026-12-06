@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudDownload
@@ -61,8 +62,10 @@ import com.mutqin.audio.AudioStore
 import com.mutqin.audio.QuranAudioPlayer
 import com.mutqin.core.goal.QuranGoal
 import com.mutqin.core.quran.MushafViewMode
+import com.mutqin.core.quran.QuranTextSize
 import com.mutqin.core.quran.QuranTransliteration
 import com.mutqin.core.quran.Surah
+import com.mutqin.ui.components.ListeningWave
 import com.mutqin.ui.theme.CorrectGreen
 import com.mutqin.ui.theme.Cream
 import com.mutqin.ui.theme.Gold
@@ -278,8 +281,22 @@ internal fun QariBar(
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // The reciter mark carries the sound when it is playing: the same
+                // breathing bars the hadith and dua entries use, so "audio is
+                // running" is one visual across the app rather than three.
                 ReciterAvatar()
-                Spacer(Modifier.width(10.dp))
+                if (playing != null && !player.isPaused) {
+                    Spacer(Modifier.width(6.dp))
+                    ListeningWave(
+                        active = true,
+                        color = Gold,
+                        bars = 3,
+                        barWidth = 2.dp,
+                        height = 22.dp,
+                    )
+                    Spacer(Modifier.width(2.dp))
+                }
+                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = "Mishary Alafasy",
@@ -290,7 +307,15 @@ internal fun QariBar(
                     Text(
                         text = when {
                             player.isPaused -> "Paused · Ayah ${playing?.ayah}"
-                            playing != null -> "Ayah ${playing.ayah}"
+                            playing != null -> buildString {
+                                append("Ayah ${playing.ayah}")
+                                when {
+                                    player.repeatCount == 0 -> append(" · looping")
+                                    player.repeatCount > 1 -> append(
+                                        " · pass ${player.completedPasses + 1} of ${player.repeatCount}",
+                                    )
+                                }
+                            }
                             else -> "Tap play to hear this page"
                         },
                         style = MaterialTheme.typography.labelSmall,
@@ -330,20 +355,30 @@ internal fun QariBar(
             }
 
             // A hairline, not a seek bar. It answers "is the voice moving" at a
-            // glance without inviting a drag on a 4dp target.
+            // glance without inviting a drag on a 4dp target. The tick at the
+            // head of the fill is what makes the movement legible at this
+            // thickness — a bare bar reads as a divider.
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 3.dp)
-                    .height(2.dp)
+                    .padding(top = 4.dp)
+                    .height(3.dp)
                     .clip(RoundedCornerShape(50))
                     .background(InkFaint.copy(alpha = 0.16f)),
             ) {
                 Box(
                     Modifier
                         .fillMaxWidth(player.progress.coerceIn(0f, 1f))
-                        .height(2.dp)
+                        .height(3.dp)
                         .background(if (playing != null) Gold else InkFaint.copy(alpha = 0.3f)),
+                )
+            }
+            if (playing != null && !player.isPaused) {
+                Text(
+                    text = "LISTENING · ${(player.progress * 100).toInt().coerceIn(0, 100)}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = GoldDeep.copy(alpha = 0.85f),
+                    modifier = Modifier.padding(top = 3.dp),
                 )
             }
         }
@@ -418,15 +453,15 @@ internal fun Modifier.pageSwipe(
     }
 }
 
-/** Page turns and the way into the next surah. */
+/** Page turns, with the folio always visible so a turn has feedback. */
 @Composable
 internal fun PageTurnBar(
     pageNumber: Int,
     pageCount: Int,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
-    nextSurahName: String? = null,
-    onNextSurah: (() -> Unit)? = null,
+    /** The printed mushaf folio, shown instead of the within-surah counter. */
+    folio: Int? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -443,17 +478,20 @@ internal fun PageTurnBar(
                 tint = if (pageNumber > 1) Primary else InkFaint.copy(alpha = 0.4f),
             )
         }
-        if (nextSurahName != null && onNextSurah != null && pageNumber == pageCount) {
-            TextButton(onClick = onNextSurah) {
-                Text("Next: $nextSurahName", color = Primary)
-            }
-        } else {
-            // A print has no "page 12 of 604" line at the foot; just a hairline.
-            Box(
-                Modifier
-                    .width(44.dp)
-                    .height(1.dp)
-                    .background(Gold.copy(alpha = 0.45f)),
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(PrimarySoft)
+                .padding(horizontal = 12.dp, vertical = 3.dp),
+        ) {
+            Text(
+                text = if (folio != null) {
+                    "Page $folio \u00b7 $pageNumber of $pageCount"
+                } else {
+                    "Page $pageNumber of $pageCount"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = Primary,
             )
         }
         IconButton(onClick = onNext, enabled = pageNumber < pageCount) {
@@ -482,6 +520,8 @@ internal fun ReciterMoreSheet(
     onToggleLoop: () -> Unit,
     viewMode: MushafViewMode,
     onViewMode: (MushafViewMode) -> Unit,
+    textSize: QuranTextSize,
+    onTextSize: (QuranTextSize) -> Unit,
     showDownload: Boolean,
     downloading: Boolean,
     onDownload: () -> Unit,
@@ -542,6 +582,35 @@ internal fun ReciterMoreSheet(
                                 tint = Primary,
                             )
                         }
+                    }
+                }
+            }
+
+            Text(
+                text = "Text size",
+                style = MaterialTheme.typography.labelMedium,
+                color = InkFaint,
+                modifier = Modifier.padding(top = 20.dp, bottom = 6.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    QuranTextSize.SMALL,
+                    QuranTextSize.NORMAL,
+                    QuranTextSize.LARGE,
+                ).forEach { size ->
+                    val selected = textSize == size
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (selected) Primary else PrimarySoft)
+                            .clickable { onTextSize(size) }
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            text = size.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) OnPrimary else Primary,
+                        )
                     }
                 }
             }
@@ -632,6 +701,7 @@ internal fun AyahActionsSheet(
     onToggleBookmark: () -> Unit,
     onPlay: () -> Unit,
     onDownload: () -> Unit,
+    onAddToAzkar: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val verse = surah.verses[verseIdx]
@@ -722,6 +792,16 @@ internal fun AyahActionsSheet(
                 TextButton(onClick = { showTafsir = !showTafsir }) {
                     Text(if (showTafsir) "Hide tafsir" else "Tafsir", color = Primary)
                 }
+                TextButton(onClick = onAddToAzkar) {
+                    Icon(
+                        imageVector = Icons.Outlined.BookmarkAdd,
+                        contentDescription = null,
+                        tint = Primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add to Bookmark", color = Primary)
+                }
                 TextButton(
                     onClick = {
                         if (audioReady) onPlay() else onDownload()
@@ -755,7 +835,7 @@ internal fun AyahActionsSheet(
                         .padding(14.dp),
                 ) {
                     Text(
-                        text = "Tafsir is not bundled with Mutqin AI yet. The app will not " +
+                        text = "Tafsir is not bundled with Mutqin yet. The app will not " +
                             "invent a commentary: this space stays empty until a checked, " +
                             "offline tafsir is added.",
                         style = MaterialTheme.typography.bodyMedium,

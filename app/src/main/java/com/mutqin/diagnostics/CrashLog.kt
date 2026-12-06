@@ -92,7 +92,7 @@ object CrashLog {
 
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Mutqin AI diagnostics")
+            putExtra(Intent.EXTRA_SUBJECT, "Mutqin diagnostics")
             putExtra(Intent.EXTRA_TEXT, body)
         }
         val chooser = Intent.createChooser(intent, "Share diagnostics")
@@ -257,7 +257,7 @@ object CrashLog {
     }
 
     private fun header(context: Context, now: Date): String = buildString {
-        appendLine("Mutqin AI diagnostics")
+        appendLine("Mutqin diagnostics")
         appendLine("time=" + SimpleDateFormat(STAMP, Locale.US).format(now))
         runCatching {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)

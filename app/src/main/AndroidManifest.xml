@@ -37,6 +37,15 @@
 
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
 
+    <!-- Android 11 package visibility. Without this the app cannot see the
+         device's text-to-speech engine, so hadith and dua narration fails
+         silently instead of saying it is unavailable. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".MutqinApplication"
         android:allowBackup="true"

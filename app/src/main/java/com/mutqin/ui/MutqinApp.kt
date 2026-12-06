@@ -21,23 +21,32 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.mutqin.core.guardian.GuardedArea
+import com.mutqin.core.salah.OBLIGATORY_PRAYERS
+import com.mutqin.core.salah.Prayer
+import com.mutqin.core.salah.windowFor
 import com.mutqin.data.StoreHolder
 import com.mutqin.data.halaqa.HalaqaDeepLink
 import com.mutqin.data.halaqa.HalaqaSync
 import com.mutqin.salah.SalahDeepLink
+import com.mutqin.salah.SalahMoment
+import com.mutqin.salah.SalahPrompt
 import com.mutqin.speech.MutqinSpeechRecognizer
 import com.mutqin.ui.components.FloatingMemmu
 import com.mutqin.ui.components.GlassNavItem
 import com.mutqin.ui.components.LiquidGlassNavBar
+import com.mutqin.ui.components.SalahTimeOverlay
 import com.mutqin.ui.components.memmuMoodForStreak
 import com.mutqin.ui.screens.AboutScreen
 import com.mutqin.ui.screens.AccountScreen
 import com.mutqin.ui.screens.AppSettingsScreen
+import com.mutqin.ui.screens.AzkarScreen
 import com.mutqin.ui.screens.DuasScreen
 import com.mutqin.ui.screens.FreshScreen
 import com.mutqin.ui.screens.GuardedAreaGate
@@ -50,7 +59,6 @@ import com.mutqin.ui.screens.MemorizeScreen
 import com.mutqin.ui.screens.MoreScreen
 import com.mutqin.ui.screens.OnboardingScreen
 import com.mutqin.ui.screens.ParentalControlsScreen
-import com.mutqin.ui.screens.ProfileScreen
 import com.mutqin.ui.screens.QuranHubScreen
 import com.mutqin.ui.screens.QuranReadScreen
 import com.mutqin.ui.screens.QuranSettingsScreen
@@ -60,6 +68,8 @@ import com.mutqin.ui.screens.RevisionSurahListScreen
 import com.mutqin.ui.screens.SalahScreen
 import com.mutqin.ui.screens.SpeechEngineScreen
 import com.mutqin.ui.screens.TasbihScreen
+import java.util.Calendar
+import kotlinx.coroutines.delay
 
 /**
  * Bottom navigation: Home · Quran · Halaqa · Salah · More.
@@ -166,6 +176,77 @@ fun MutqinApp() {
     // Every tab now draws its own icon. The Quran used to swap in a drawn rehal,
     // which made the tab look like a different app from the Recite row behind
     // it; it uses the same open-book mark as that row instead.
+
+    // A prayer beginning while the app is open is an in-app moment, not a
+    // notification. The cached week already holds today's times, so this only
+    // has to watch the clock; the overlay itself is raised once per prayer per
+    // day and can be answered with "Later" without losing the timetable.
+    LaunchedEffect(store.prayerWeek) {
+        val week = store.prayerWeek ?: return@LaunchedEffect
+        while (true) {
+            val now = Calendar.getInstance()
+            val key = "%04d-%02d-%02d".format(
+                now.get(Calendar.YEAR),
+                now.get(Calendar.MONTH) + 1,
+                now.get(Calendar.DAY_OF_MONTH),
+            )
+            val hour = now.get(Calendar.HOUR_OF_DAY) + now.get(Calendar.MINUTE) / 60.0
+            val day = week.dayFor(key)
+            if (day != null) {
+                OBLIGATORY_PRAYERS.forEach { prayer ->
+                    val start = day.times.hours(prayer) ?: return@forEach
+                    val minutesLate = ((hour - start) * 60).toInt()
+                    // A 30-minute latch: long enough that the 20-second tick
+                    // cannot miss it, short enough that opening the app at
+                    // lunchtime does not announce Fajr.
+                    if (minutesLate in 0..30) {
+                        val promptKey = "$key:${prayer.name}"
+                        if (SalahMoment.shouldPrompt(promptKey) &&
+                            SalahMoment.prompt?.key != promptKey
+                        ) {
+                            SalahMoment.show(
+                                SalahPrompt(
+                                    prayer = prayer,
+                                    dateKey = key,
+                                    startHour = start,
+                                    endHour = day.times.windowFor(prayer)?.end ?: (start + 1.0),
+                                    minutesLate = minutesLate,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                // The learner's own prayers (Nafil, Duha, Witr) raise the same
+                // card when its overlay switch is on. They have no window in the
+                // timetable, so half an hour is used as a sensible display until
+                // the learner dismisses it.
+                store.customPrayers.filter { it.overlay }.forEach { custom ->
+                    val minutesLate = ((hour - custom.hourOfDay) * 60).toInt()
+                    if (minutesLate in 0..30) {
+                        val promptKey = "$key:${custom.id}"
+                        if (SalahMoment.shouldPrompt(promptKey) &&
+                            SalahMoment.prompt?.key != promptKey
+                        ) {
+                            SalahMoment.show(
+                                SalahPrompt(
+                                    prayer = Prayer.FAJR,
+                                    dateKey = key,
+                                    startHour = custom.hourOfDay,
+                                    endHour = custom.hourOfDay + 0.5,
+                                    minutesLate = minutesLate,
+                                    customName = custom.name,
+                                    customKey = promptKey,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            delay(20_000)
+        }
+    }
+
     val items = Destination.entries.map {
         GlassNavItem(label = it.label, icon = it.icon)
     }
@@ -274,9 +355,21 @@ fun MutqinApp() {
                     )
                 }
 
-                composable("/quran/read/{surahId}") { entry ->
+                // The optional `ayah` is how "Read in the Qur'an" from Memmu
+                // lands on the verse that was quoted rather than the top of the
+                // surah. 0 means "no particular verse".
+                composable(
+                    route = "/quran/read/{surahId}?ayah={ayah}",
+                    arguments = listOf(
+                        navArgument("ayah") {
+                            type = NavType.IntType
+                            defaultValue = 0
+                        },
+                    ),
+                ) { entry ->
                     QuranReadScreen(
                         surahId = entry.arguments?.getString("surahId")?.toIntOrNull() ?: 1,
+                        initialAyah = entry.arguments?.getInt("ayah")?.takeIf { it > 0 },
                         onBack = { navController.popBackStack() },
                     )
                 }
@@ -344,8 +437,8 @@ fun MutqinApp() {
                         onQuranSettings = { navController.navigate("/more/quran-settings") },
                         onHadith = { navController.navigate("/hadith") },
                         onDuas = { navController.navigate("/more/duas") },
+                        onAzkar = { navController.navigate("/more/azkar") },
                         onTasbih = { navController.navigate("/more/tasbih") },
-                        onProfile = { navController.navigate("/more/profile") },
                         onAccount = { navController.navigate("/account") },
                     )
                 }
@@ -377,6 +470,9 @@ fun MutqinApp() {
                         DuasScreen(onBack = { navController.popBackStack() })
                     }
                 }
+                composable("/more/azkar") {
+                    AzkarScreen(onBack = { navController.popBackStack() })
+                }
                 composable("/more/tasbih") {
                     GuardedAreaGate(
                         area = GuardedArea.TASBIH,
@@ -387,9 +483,6 @@ fun MutqinApp() {
                 }
                 composable("/more/about") {
                     AboutScreen(onBack = { navController.popBackStack() })
-                }
-                composable("/more/profile") {
-                    ProfileScreen(onBack = { navController.popBackStack() })
                 }
                 composable("/hadith") {
                     GuardedAreaGate(
@@ -402,15 +495,15 @@ fun MutqinApp() {
                 composable("/memmu") {
                     MemmuChatScreen(
                         onBack = { navController.popBackStack() },
-                        onOpenSurah = { surahId ->
-                            navController.navigate("/quran/read/$surahId")
+                        onOpenSurah = { surahId, ayah ->
+                            navController.navigate("/quran/read/$surahId?ayah=$ayah")
                         },
                     )
                 }
             }
 
             // Memmu rides the edge of every browsing screen instead of taking a
-            // row on Home. Double tap opens the chat; hidden inside the chat
+            // row on Home. A single tap opens the chat; hidden inside the chat
             // itself and in the immersive readers, where a stray touch would be
             // worse than an unreachable companion.
             if (!immersive && currentRoute != "/memmu") {
@@ -423,5 +516,22 @@ fun MutqinApp() {
                 )
             }
         }
+    }
+
+    // Above the whole app, including the nav bar: a prayer time interrupts what
+    // the learner is doing, and a card clipped to the content area would read as
+    // one more banner.
+    SalahMoment.prompt?.let { prompt ->
+        SalahTimeOverlay(
+            prompt = prompt,
+            onOpenSalah = {
+                SalahMoment.dismiss()
+                navController.navigate(Destination.SALAH.route) {
+                    popUpTo(Destination.SALAH.route) { inclusive = false }
+                    launchSingleTop = true
+                }
+            },
+            onDismiss = { SalahMoment.dismiss() },
+        )
     }
 }

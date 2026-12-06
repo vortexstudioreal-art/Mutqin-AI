@@ -164,7 +164,7 @@ class RecitationViewModel(
         // Stop the tick loop now, but leave the session un-paused until the
         // engine has decoded its closing utterance.
         //
-        // Mutqin AI decodes the utterance that was still open when the mic stops,
+        // Mutqin decodes the utterance that was still open when the mic stops,
         // inside stop(). Pausing first meant the transcript callback was dropped
         // by the `isPaused` guard below, and the closing ayah was graded without
         // its last words — which is exactly the hang this button used to have.
@@ -232,6 +232,7 @@ class RecitationViewModel(
                 if (session.isPaused) return@start
                 session.onTranscriptChanged(text, SystemClock.elapsedRealtime())
                 _state.update { it.copy(transcript = text) }
+                mainHandler.post { fastHighlight() }
             },
             onError = ::handleSpeechError,
             fresh = false,
@@ -263,6 +264,7 @@ class RecitationViewModel(
                 if (session.isPaused) return@start
                 session.onTranscriptChanged(text, SystemClock.elapsedRealtime())
                 _state.update { it.copy(transcript = text) }
+                mainHandler.post { fastHighlight() }
             },
             onError = ::handleSpeechError,
         )
@@ -348,12 +350,17 @@ class RecitationViewModel(
                 var wait = config.stallCheckIntervalMillis
                 for (effect in effects) {
                     when (effect) {
-                        is RecitationEffect.Speak -> {
-                            _state.update { it.copy(stallPrompt = true) }
-                            wait = config.stallCooldownMillis
-                        }
+                        // A stall nudge is spoken Arabic over a learner who is
+                        // still reciting — the interruption the Ustadh is not
+                        // supposed to make. The tick loop carries on silently.
+                        is RecitationEffect.Speak -> wait = config.stallCheckIntervalMillis
                         RecitationEffect.Finished -> {
+                            // Finishing is one of the two moments a review is
+                            // wanted, so the teacher gets the floor now.
                             recognizer.stop()
+                            session.pause()
+                            publish()
+                            beginUstadhTurn(justGradedAyah = null)
                             tickJob = null
                         }
                     }
@@ -377,6 +384,26 @@ class RecitationViewModel(
      * changes nothing, and a chunk that completed one shows its result while the
      * learner is drawing breath for the next.
      */
+    /**
+     * Move the highlight with the voice, not with the 500ms debounce.
+     *
+     * Grading keeps its chunked, debounced rules; this only republishes the
+     * cursor from the interim transcript. Throttled because aligning a whole
+     * surah on every partial word would cost more than it buys, and the eye
+     * cannot use more than a few updates a second.
+     */
+    private var lastFastHighlightAt = 0L
+
+    private fun fastHighlight() {
+        if (!session.isReciting || session.isPaused) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastFastHighlightAt < 180) return
+        lastFastHighlightAt = now
+        if (!session.settleNow()) return
+        alignment = session.alignment()
+        publish()
+    }
+
     private fun gradeFinishedChunk() {
         if (!session.isReciting || session.isPaused) return
         if (!session.settleNow()) return
@@ -528,45 +555,11 @@ class RecitationViewModel(
      * Ustadh speaking and grade the teacher as the reciter.
      */
     private fun onAyahGraded(verseIdx: Int) {
-        // The ladder grades on Check, not on the aligner's whim. An automatic
-        // pause here would close the mic halfway through an echo and speak over
-        // the learner, which is exactly what made lessons feel like revision.
-        if (lessonMode) return
-
-        // Rate-limit BEFORE tearing anything down.
-        //
-        // The check used to live inside beginUstadhTurn, which runs *after*
-        // pause/stop/cancel. Suppressing there returned with the session paused,
-        // the mic closed and the tick loop dead — nothing would ever resume it,
-        // so the app silently froze. Suppression has to mean "do nothing at all".
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastUstadhTurnAt < MIN_MS_BETWEEN_USTADH_TURNS) {
-            Log.i(TAG, "auto-pause suppressed: too soon after the last Ustadh turn")
-            return
-        }
-        lastUstadhTurnAt = now
-
-        // Reaching the end of an ayah is not the learner stopping — it is the
-        // loop's own turn-taking. Remember that so the mic is handed back after
-        // the Ustadh has spoken.
-        pausedAutomatically = true
-        stopping = true
-
-        // Stop the loop but not the session: the tail decode must still be
-        // accepted into the transcript before the ayah is frozen. The decode is
-        // blocking, so it goes off the frame thread.
-        tickJob?.cancel()
-        tickJob = null
-        _state.update { it.copy(isDecoding = true) }
-
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { recognizer.stop() }
-            session.pause()
-            stopping = false
-            publish()
-            _state.update { it.copy(isDecoding = false) }
-            beginUstadhTurn(justGradedAyah = verseIdx)
-        }
+        // The Ustadh reviews at the end of a sitting, or when the learner asks
+        // for a pause — not at every ayah boundary. Cutting the microphone to
+        // comment after each ayah interrupted a recitation that was going well,
+        // which is the opposite of what a teacher in the room would do.
+        Log.i(TAG, "ayah $verseIdx graded; the mic stays open")
     }
 
     /**

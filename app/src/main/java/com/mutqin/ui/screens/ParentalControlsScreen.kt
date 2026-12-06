@@ -430,7 +430,7 @@ private fun ManagementPanel(
         item {
             Text(
                 text = "Restricting other apps on the phone is done in Android's own " +
-                    "Digital Wellbeing settings. This page only restricts MUTQIN AI " +
+                    "Digital Wellbeing settings. This page only restricts MUTQIN " +
                     "itself, and the daily cap is a target shown to the learner, not " +
                     "a lock screen.",
                 style = MaterialTheme.typography.labelSmall,

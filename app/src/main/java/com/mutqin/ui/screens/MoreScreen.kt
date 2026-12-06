@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Insights
@@ -57,8 +58,8 @@ fun MoreScreen(
     onQuranSettings: () -> Unit,
     onHadith: () -> Unit,
     onDuas: () -> Unit,
+    onAzkar: () -> Unit,
     onTasbih: () -> Unit,
-    onProfile: () -> Unit,
     onAccount: () -> Unit,
 ) {
     LazyColumn(
@@ -71,18 +72,14 @@ fun MoreScreen(
         item {
             AppCard {
                 Column {
+                    // One row, one page. Profile and Account were two entries
+                    // for the same person: the same name, the same circles, the
+                    // same progress. They are now one screen.
                     MoreRow(
                         icon = Icons.Filled.AccountCircle,
-                        title = "Account",
-                        subtitle = "Sign in, your name, and the circles you belong to",
+                        title = "Profile & Account",
+                        subtitle = "Your name, sign-in, streak and progress",
                         onClick = onAccount,
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                    MoreRow(
-                        icon = Icons.Filled.Person,
-                        title = "Profile & Streak",
-                        subtitle = "Days in a row, ayat memorised, surahs learned",
-                        onClick = onProfile,
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     MoreRow(
@@ -97,6 +94,13 @@ fun MoreScreen(
                         title = "Duas",
                         subtitle = "Supplications for memorising and for ease",
                         onClick = onDuas,
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    MoreRow(
+                        icon = Icons.Filled.Bookmarks,
+                        title = "Bookmarks",
+                        subtitle = "The passages you saved, grouped by moment",
+                        onClick = onAzkar,
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     MoreRow(
@@ -133,7 +137,7 @@ fun MoreScreen(
             AppCard {
                 Column {
                     Text(
-                        text = "MUTQIN AI",
+                        text = "MUTQIN",
                         style = MaterialTheme.typography.titleMedium,
                         color = Primary,
                     )

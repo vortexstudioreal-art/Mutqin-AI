@@ -50,6 +50,8 @@ import com.mutqin.ui.components.MemmuMascot
 import com.mutqin.ui.components.memmuMoodForStreak
 import com.mutqin.ui.theme.Cream
 import com.mutqin.ui.theme.Gold
+import com.mutqin.ui.theme.GoldDeep
+import com.mutqin.ui.theme.GoldWash
 import com.mutqin.ui.theme.Ink
 import com.mutqin.ui.theme.InkFaint
 import com.mutqin.ui.theme.InkSoft
@@ -62,6 +64,10 @@ private data class MemmuTurn(
     val fromUser: Boolean,
     val text: String,
     val passages: List<MemmuPassage> = emptyList(),
+    /** How to read the answer, generated from its shape, never from outside it. */
+    val explanation: String = "",
+    /** Other themes the app holds that are close to the question. */
+    val related: List<String> = emptyList(),
 )
 
 /**
@@ -92,7 +98,8 @@ private val starterQuestions = listOf(
 @Composable
 fun MemmuChatScreen(
     onBack: () -> Unit,
-    onOpenSurah: (Int) -> Unit = {},
+    /** Surah and ayah, so "read in the Qur'an" lands on the verse, not the top. */
+    onOpenSurah: (Int, Int) -> Unit = { _, _ -> },
 ) {
     val turns = remember {
         mutableStateListOf(
@@ -117,6 +124,8 @@ fun MemmuChatScreen(
                 fromUser = false,
                 text = reply.text,
                 passages = reply.passages,
+                explanation = reply.explanation,
+                related = reply.related,
             ),
         )
         input = ""
@@ -190,15 +199,42 @@ fun MemmuChatScreen(
                 } else {
                     Column(Modifier.fillMaxWidth()) {
                         AppCard(container = PrimarySoft) {
-                            Text(
-                                text = turn.text,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Ink,
-                            )
+                            Column {
+                                Text(
+                                    text = "MEMMU · FROM THIS APP ONLY",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GoldDeep,
+                                )
+                                Text(
+                                    text = turn.text,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Ink,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
+                            }
+                        }
+                        if (turn.explanation.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            ExplanationCard(turn.explanation)
                         }
                         turn.passages.forEach { passage ->
                             Spacer(Modifier.height(8.dp))
                             PassageCard(passage = passage, onOpenSurah = onOpenSurah)
+                        }
+                        if (turn.related.isNotEmpty()) {
+                            RelatedThemes(
+                                themes = turn.related,
+                                onPick = { send("What does the app hold on $it?") },
+                            )
+                        }
+                        if (turn.passages.isNotEmpty()) {
+                            Text(
+                                text = "Quoted, not paraphrased. Check each reference " +
+                                    "before you rely on it.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkFaint,
+                                modifier = Modifier.padding(top = 6.dp, start = 2.dp),
+                            )
                         }
                     }
                 }
@@ -246,9 +282,80 @@ fun MemmuChatScreen(
     }
 }
 
+/**
+ * The "how to read this" paragraph.
+ *
+ * Deliberately a different surface from the answer itself: it is Memmu talking
+ * about the texts, so it should not look like another quotation. A brass edge
+ * marks it as guidance without borrowing the gold of the Arabic.
+ */
+@Composable
+private fun ExplanationCard(explanation: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(GoldWash.copy(alpha = 0.6f))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Box(
+            Modifier
+                .width(3.dp)
+                .height(36.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Gold),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                text = "HOW TO READ THIS",
+                style = MaterialTheme.typography.labelSmall,
+                color = GoldDeep,
+            )
+            Text(
+                text = explanation,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                color = InkSoft,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Themes near the question that the app can actually answer, as taps.
+ *
+ * A scrolling row, not a fixed `Row`: three long theme names overflowed the
+ * width and pushed the last chip off-screen. The chips are the only horizontal
+ * scroller here, so it reads as a strip of suggestions rather than a wall.
+ */
+@Composable
+private fun RelatedThemes(themes: List<String>, onPick: (String) -> Unit) {
+    Column(Modifier.padding(top = 10.dp)) {
+        Text(
+            text = "ALSO IN THE APP",
+            style = MaterialTheme.typography.labelSmall,
+            color = GoldDeep,
+        )
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(themes.size) { index ->
+                AppChip(
+                    label = themes[index],
+                    selected = false,
+                    onClick = { onPick(themes[index]) },
+                )
+            }
+        }
+    }
+}
+
 /** One quoted passage: Arabic when the app has it, then the meaning and source. */
 @Composable
-private fun PassageCard(passage: MemmuPassage, onOpenSurah: (Int) -> Unit) {
+private fun PassageCard(passage: MemmuPassage, onOpenSurah: (Int, Int) -> Unit) {
     AppCard {
         Column {
             Text(
@@ -292,7 +399,7 @@ private fun PassageCard(passage: MemmuPassage, onOpenSurah: (Int) -> Unit) {
             )
             if (passage.surahId > 0) {
                 TextButton(
-                    onClick = { onOpenSurah(passage.surahId) },
+                    onClick = { onOpenSurah(passage.surahId, passage.ayah) },
                     contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp),
                 ) {
                     Icon(

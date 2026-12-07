@@ -51,6 +51,20 @@ const json = (body: unknown, status = 200) =>
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
 
+/**
+ * The caller's address, whichever proxy in front of us supplies one.
+ *
+ * Cloudflare sets `cf-connecting-ip`; Vercel (and any other proxy) sets
+ * `x-forwarded-for`, with the client first. Reading only the Cloudflare header
+ * would put every visitor of another host into one shared `unknown` bucket and
+ * throttle the whole site's signups together.
+ */
+function clientIp(request: Request): string {
+  const direct = request.headers.get('cf-connecting-ip') ?? request.headers.get('x-real-ip');
+  const value = direct?.trim() || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+  return value || 'unknown';
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const BROWSER_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const DEVICES = new Set(['mobile', 'tablet', 'desktop']);
@@ -146,7 +160,7 @@ async function sendWelcome(env: Env, email: string, name: string | null): Promis
 }
 
 async function handleWaitlistWelcome(request: Request, env: Env): Promise<Response> {
-  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  const ip = clientIp(request);
   if (!allowed(`mail:${ip}`, 5, 60 * 60 * 1000)) {
     return json({ status: 'failed', detail: 'Too many emails from this connection.' }, 429);
   }
@@ -181,7 +195,7 @@ async function handleWaitlistWelcome(request: Request, env: Env): Promise<Respon
  * is success: they asked to be on the list and they are.
  */
 async function handleWaitlist(request: Request, env: Env): Promise<Response> {
-  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  const ip = clientIp(request);
   if (!allowed(`waitlist:${ip}`, 5, 60 * 60 * 1000)) {
     return json(
       { error: 'rate_limited', detail: 'Too many signups from this connection. Try again in an hour.' },
@@ -470,7 +484,7 @@ function ayahResolver(verses: PassageWord[]) {
 }
 
 async function handleReview(request: Request, env: Env): Promise<Response> {
-  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+  const ip = clientIp(request);
   if (!allowed(ip)) {
     return json({ error: 'rate_limited', detail: 'Too many reviews from this connection. Try again shortly.' }, 429);
   }

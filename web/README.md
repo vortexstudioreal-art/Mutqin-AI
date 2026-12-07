@@ -214,6 +214,17 @@ Google sign-in was removed from the site; there is no OAuth client to configure.
 
 ## Deploy
 
+On Vercel the project's **Root Directory must be `web`**. That is what makes
+Vercel pick up `web/package.json`, `web/vercel.json` and `web/.env.production` —
+the last of which is committed (its values are public) so no dashboard
+environment is needed for the Supabase URL and key. A project pointed at the
+repository root builds nothing, because the Vite app lives one level down.
+
+Note that a static Vercel deployment has no `/api/*` routes: `/api/review` and
+`/api/waitlist` live in `worker/index.ts` and only exist on a Workers host. The
+waitlist form and the demo review need them, so the site belongs on the Workers
+deployment above; a Vercel deploy serves the pages but not those endpoints.
+
 Built output only:
 
 - `dist/` — the SPA (`assetsDirectory`)

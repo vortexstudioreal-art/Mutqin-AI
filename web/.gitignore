@@ -4,6 +4,10 @@ worker-dist/
 .env
 .env.*
 !.env.example
+# The production build reads this one, and its values are public (URL +
+# publishable key are shipped to the browser anyway). Committed so a host that
+# builds from git picks them up without dashboard configuration.
+!.env.production
 .dev.vars
 .dev.vars.*
 .wrangler/

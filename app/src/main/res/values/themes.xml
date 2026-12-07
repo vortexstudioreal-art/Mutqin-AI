@@ -10,4 +10,16 @@
         <item name="android:statusBarColor">@color/brand_navy</item>
         <item name="android:navigationBarColor">@color/brand_navy</item>
     </style>
+
+    <!--
+      The full-screen prayer reminder. Dark and bare on purpose: it is drawn over
+      whatever the learner was doing, often over the lock screen, and a light
+      window would flash white in a dark room at Fajr.
+    -->
+    <style name="Theme.Mutqin.Alert" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/brand_navy</item>
+        <item name="android:statusBarColor">@color/brand_navy</item>
+        <item name="android:navigationBarColor">@color/brand_navy</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
 </resources>

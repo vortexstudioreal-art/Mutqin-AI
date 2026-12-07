@@ -124,7 +124,6 @@ fun SalahScreen() {
     // They are one tap away instead of three more cards between the learner and
     // the times they opened this tab for.
     var showSettings by remember { mutableStateOf(false) }
-    var selectedKey by remember { mutableStateOf(clock.key) }
     // Set by "Use my location" when the permission is missing; a LaunchedEffect
     // below owns the launcher, which is declared after these local functions.
     var requestPermission by remember { mutableStateOf(false) }
@@ -150,7 +149,6 @@ fun SalahScreen() {
                 offsetMinutes = offsetMinutes,
             ),
         )
-        selectedKey = clock.key
         calcSignature = signature
     }
 
@@ -230,12 +228,9 @@ fun SalahScreen() {
                 current.get(Calendar.DAY_OF_MONTH),
             )
             if (key != clock.key) {
-                val previous = clock.key
+                // The tab only ever shows today, so a rollover just replaces the
+                // snapshot; there is no selected day to carry across.
                 clock = ClockSnapshot()
-                // A learner looking at "today" should follow the clock across
-                // midnight; a day that has just become the past cannot be shown
-                // any more, so both fall back to the new today.
-                if (selectedKey <= previous) selectedKey = key
             }
         }
     }
@@ -286,10 +281,12 @@ fun SalahScreen() {
         )
     }
     val week = cached ?: placeholderWeek
-    val day = week.dayFor(selectedKey) ?: week.days.first()
+    // Only today's times are used now: the hero draws the qibla and the salah
+    // the learner is in (or waiting for). The week's timetable is no longer
+    // listed on this tab.
+    val day = week.dayFor(clock.key) ?: week.days.first()
     val isToday = day.key == clock.key
     val nowHours = nowMinute / 60.0
-    val next = if (isToday) day.times.next(nowHours) else null
 
     val bearing = remember(week.place.latitude, week.place.longitude) {
         qiblaBearing(week.place.latitude, week.place.longitude)
@@ -394,56 +391,37 @@ fun SalahScreen() {
                 item { SalahNoteCard(text = message, tone = Gold) }
             }
 
-            // --- the week strip ---------------------------------------------
+            // --- today, in one card ------------------------------------------
+            // The five-prayer timetable used to fill this tab. It is gone: the
+            // qibla and the salah the learner is in are the whole question the
+            // tab answers, and five rows of times between them and that answer
+            // were noise. What is left is the context those two need — the day
+            // and the clock, in the same card.
             item {
                 AppCard {
-                    Column {
-                        // Date and clock are one line: they were two cards before,
-                        // and a timetable that spends a card telling you the date
-                        // has one too many.
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
                             Text(
-                                text = if (isToday) clock.gregorian else dayLabel(day),
+                                text = clock.gregorian,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = InkFaint,
                             )
                             Text(
-                                text = "%02d:%02d".format(nowMinute / 60, nowMinute % 60),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Primary,
+                                text = dayLabel(day),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Ink,
+                                modifier = Modifier.padding(top = 2.dp),
                             )
                         }
-                        Spacer(Modifier.size(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            week.days.forEach { each ->
-                                DayChip(
-                                    day = each,
-                                    selected = each.key == day.key,
-                                    isToday = each.key == clock.key,
-                                    modifier = Modifier.weight(1f),
-                                    onClick = { selectedKey = each.key },
-                                )
-                            }
-                        }
-                        Spacer(Modifier.size(12.dp))
-                        PRAYER_ROWS.forEach { prayer ->
-                            val window = remember(day, prayer) { day.times.windowFor(prayer) }
-                            PrayerRow(
-                                prayer = prayer,
-                                time = formatClock(day.times.hours(prayer)),
-                                window = window?.let {
-                                    "${formatClock(it.start)} – ${formatClock(it.end)}"
-                                },
-                                isNext = prayer == next,
-                            )
-                        }
+                        Text(
+                            text = "%02d:%02d".format(nowMinute / 60, nowMinute % 60),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Primary,
+                        )
                     }
                 }
             }
@@ -469,10 +447,10 @@ fun SalahScreen() {
                         Text(
                             text = if (store.customPrayers.isEmpty()) {
                                 "Add Nafil, Duha, Tahajjud or Witr. The bell reminds you; " +
-                                    "the screen icon shows the time over the app."
+                                    "the screen icon raises the time over whatever app you are in."
                             } else {
                                 "The bell reminds you five minutes before. The screen icon " +
-                                    "shows the prayer over the app while it is open."
+                                    "raises the prayer over other apps, not just this one."
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = InkFaint,
@@ -652,6 +630,25 @@ fun SalahScreen() {
                         // refused the reminders still fire; saying so is more
                         // honest than a switch that looks like it guarantees
                         // five minutes and quietly delivers twenty.
+                                                    if (!SalahReminders.canShowOverApps(context)) {
+                            Text(
+                                text = "Android can raise the reminder over other apps. " +
+                                    "Without that, the reminder is still sent — it just " +
+                                    "stays in the notification shade.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Gold,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                            TextButton(
+                                onClick = {
+                                    SalahReminders.fullScreenSettingsIntent(context)?.let { intent ->
+                                        runCatching { context.startActivity(intent) }
+                                    }
+                                },
+                            ) {
+                                Text("Allow full-screen reminders", color = Primary)
+                            }
+                        }
                         if (!SalahReminders.canScheduleExact(context)) {
                             Text(
                                 text = "Exact alarms are off for Mutqin, so a reminder may " +
@@ -840,44 +837,6 @@ private fun HorizontalRule() {
     )
 }
 
-private val PRAYER_ROWS = listOf(
-    Prayer.FAJR,
-    Prayer.DHUHR,
-    Prayer.ASR,
-    Prayer.MAGHRIB,
-    Prayer.ISHA,
-)
-
-/** One day in the week strip: weekday letter, date, and a dot for today. */
-@Composable
-private fun DayChip(
-    day: PrayerDay,
-    selected: Boolean,
-    isToday: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) Primary else if (isToday) PrimarySoft else Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = weekdayLetter(day.year, day.month, day.day),
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else InkFaint,
-        )
-        Text(
-            text = "%02d".format(day.day),
-            style = MaterialTheme.typography.titleMedium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else if (isToday) Primary else Ink,
-        )
-    }
-}
-
 /** A quiet inline remark: a location fallback or a cache note. */
 @Composable
 private fun SalahNoteCard(text: String, tone: Color) {
@@ -1030,75 +989,6 @@ private fun CityPickerDialog(
             TextButton(onClick = onDismiss) { Text("Close", color = Primary) }
         },
     )
-}
-
-/**
- * One row of the timetable.
- *
- * The next prayer is filled rather than merely bold: it is the only row with a
- * time the learner is waiting for, and it has to be findable at a glance from arm's
- * length while the phone is on a table.
- */
-@Composable
-private fun PrayerRow(
-    prayer: Prayer,
-    time: String,
-    window: String?,
-    isNext: Boolean,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (isNext) PrimarySoft else Color.Transparent)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = prayer.label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (isNext) Primary else Ink,
-                        fontWeight = if (isNext) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                    if (isNext) {
-                        Spacer(Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Primary)
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = "NEXT",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
-                    }
-                }
-                // The window, not just the start. A learner asked for this
-                // twice: the adhan time alone does not say when the prayer is
-                // over, and the end is what the rest of the screen reasons about.
-                if (window != null) {
-                    Text(
-                        text = "Window $window",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InkFaint,
-                    )
-                }
-            }
-        }
-        Text(
-            text = time,
-            style = MaterialTheme.typography.titleMedium,
-            color = if (isNext) Primary else InkSoft,
-        )
-    }
 }
 
 // --- dates -------------------------------------------------------------------

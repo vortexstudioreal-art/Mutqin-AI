@@ -109,7 +109,17 @@ private val SURAH_BY_ID: Map<Int, Surah> by lazy {
  * pages is more than a sitting ever shows, and the whole cache is a few hundred
  * kilobytes.
  */
-private val PAGE_ROWS = android.util.LruCache<Int, List<MushafRow>>(16)
+private val PAGE_ROWS = android.util.LruCache<Int, List<MushafRow>>(24)
+
+/**
+ * Fitted type sizes, keyed by page and geometry.
+ *
+ * Fitting the page means measuring every word on it at 20sp — about a hundred
+ * Arabic shaping runs. That answer cannot change while the page and the layout
+ * stay the same, so paying it again on every turn was pure waste: flipping back
+ * and forth re-measured both pages each time.
+ */
+private val PAGE_TYPE_SIZES = android.util.LruCache<String, Float>(48)
 
 /**
  * Turn the bundled Madinah line layout into rows the compositor can draw.
@@ -258,6 +268,7 @@ internal fun MushafPageView(
                     followedVerseIdx = followedVerseIdx,
                     followedWords = followedWords,
                     onWordGesture = onWordGesture,
+                    pageNumber = page.number,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -288,6 +299,7 @@ private fun MushafBody(
     followedVerseIdx: Int,
     followedWords: Set<Int>,
     onWordGesture: ((verseIdx: Int, wordIdx: Int, gesture: WordGesture) -> Unit)?,
+    pageNumber: Int,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(
@@ -309,7 +321,15 @@ private fun MushafBody(
         val scale = LocalQuranTextScale.current
         val leading = (QURAN_PAGE_LEADING / scale).coerceIn(1.30f, 1.85f)
         val typeSize = remember(rows, widthPx, rowHeightPx, leading) {
-            fitMushafSize(measurer, rows, widthPx, rowHeightPx, density, leading)
+            val key = "$pageNumber:${widthPx.toInt()}x${rowHeightPx.toInt()}x$leading"
+            val cached = PAGE_TYPE_SIZES.get(key)
+            if (cached != null) {
+                cached.sp
+            } else {
+                fitMushafSize(measurer, rows, widthPx, rowHeightPx, density, leading).also {
+                    PAGE_TYPE_SIZES.put(key, it.value)
+                }
+            }
         }
         val wordStyle = remember(typeSize, leading) {
             QuranTextStyle.copy(
@@ -498,18 +518,28 @@ private fun fitMushafSize(
     rows.forEach { row ->
         when (row) {
             is MushafRow.TextRow -> {
-                var line = 0f
-                row.spans.forEach { span ->
-                    line += when (span) {
-                        is MushafSpan.Word -> measure(span.text)
-                        // Drawn rather than shaped, so reserve its width instead
-                        // of measuring a glyph that no longer exists on the page.
-                        is MushafSpan.AyahEnd -> reference * pxPerSp * AYAH_MEDALLION_EM
+                // One measurement per line, not one per word.
+                //
+                // Shaping runs are the cost here, and a dense page has about a
+                // hundred of them; measuring each word separately made fitting
+                // a fresh page the slowest thing in a page turn. The line's own
+                // width at 20sp is what the fit needs, and measuring the words
+                // joined is both fewer runs and closer to how they are set. The
+                // drawn layout sums the words at the fitted size, so the joined
+                // width (which includes the gaps) is the conservative side.
+                val text = buildString {
+                    row.spans.forEachIndexed { index, span ->
+                        if (span is MushafSpan.Word) {
+                            if (index > 0) append(' ')
+                            append(span.text)
+                        }
                     }
                 }
-                // Inter-word air. `SpaceBetween` distributes the remainder, so
-                // this only has to reserve room for the narrowest believable gap.
-                line += (row.spans.size - 1).coerceAtLeast(0) * reference * pxPerSp * 0.18f
+                // Drawn rather than shaped, so reserve their width instead of
+                // measuring a glyph that no longer exists on the page.
+                val medallions = row.spans.count { it is MushafSpan.AyahEnd }
+                val line = (if (text.isNotEmpty()) measure(text) else 0f) +
+                    medallions * reference * pxPerSp * AYAH_MEDALLION_EM
                 if (line > widest) widest = line
             }
 

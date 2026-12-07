@@ -31,6 +31,12 @@
          be posted, including the prayer reminders. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- A prayer reminder is time-critical, so it can be raised over the app the
+         learner is in rather than only lighting the shade. Android 14 made this
+         revocable; SalahReminders checks it and the notification is posted either
+         way, so the reminder never depends on the escalation. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
     <!-- Every pending alarm is dropped on shutdown, so the reminders have to
          re-arm themselves once the phone is back. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -98,6 +104,18 @@
             android:name=".salah.SalahAlarmReceiver"
             android:enabled="true"
             android:exported="false" />
+
+        <!-- Raised by a reminder's full-screen intent: the prayer time over
+             whatever the learner is doing, including the lock screen. Not
+             launcher-visible and never kept in recents. -->
+        <activity
+            android:name=".salah.SalahAlertActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.Mutqin.Alert" />
 
         <!-- Fires at the learner's chosen minute for one Quran goal. -->
         <receiver

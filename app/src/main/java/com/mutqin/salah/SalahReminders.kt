@@ -65,6 +65,8 @@ object SalahReminders {
     const val EXTRA_PRAYER = "prayer"
     const val EXTRA_LABEL = "label"
     const val EXTRA_CUSTOM_ID = "customId"
+    /** Whether this custom prayer wants the alert raised over other apps. */
+    const val EXTRA_OVERLAY = "overlay"
 
     /** Notification ids do not collide with the alarm request codes. */
     private const val NOTIFICATION_BASE = 100
@@ -125,6 +127,28 @@ object SalahReminders {
     fun exactAlarmSettingsIntent(context: Context): Intent? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
         return Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+            .setData(Uri.parse("package:${context.packageName}"))
+    }
+
+    /**
+     * Whether Android will raise a reminder over the current app.
+     *
+     * API 34 made full-screen intents revocable. When they are revoked the
+     * notification is still posted and still heads up; only the takeover of the
+     * screen is lost, so this is a hint for the settings card, never a reason to
+     * skip the reminder.
+     */
+    fun canShowOverApps(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return false
+        return manager.canUseFullScreenIntent()
+    }
+
+    /** The system screen that grants over-app alerts, when the OEM has one. */
+    fun fullScreenSettingsIntent(context: Context): Intent? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+        return Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
             .setData(Uri.parse("package:${context.packageName}"))
     }
 
@@ -224,7 +248,13 @@ object SalahReminders {
         }
         if (calendar.timeInMillis <= now) calendar.add(Calendar.DAY_OF_MONTH, 1)
 
-        val pending = customAlarmIntent(context, customRequestCode(prayer.id), prayer.id, prayer.name)
+        val pending = customAlarmIntent(
+            context,
+            customRequestCode(prayer.id),
+            prayer.id,
+            prayer.name,
+            prayer.overlay,
+        )
         try {
             if (exact) {
                 alarmManager.setExactAndAllowWhileIdle(
@@ -264,11 +294,16 @@ object SalahReminders {
         requestCode: Int,
         id: String,
         label: String,
+        overlay: Boolean = true,
     ): PendingIntent {
         val intent = Intent(context, SalahAlarmReceiver::class.java).apply {
             action = ACTION_ALARM + requestCode
             putExtra(EXTRA_CUSTOM_ID, id)
             putExtra(EXTRA_LABEL, label)
+            // Read by the receiver to choose an over-app alert or a quiet
+            // notification. Extras do not take part in PendingIntent matching, so
+            // cancelCustom can build the same intent without it.
+            putExtra(EXTRA_OVERLAY, if (overlay) "1" else "0")
         }
         return PendingIntent.getBroadcast(
             context,
@@ -350,6 +385,16 @@ object SalahReminders {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        // The same reminder, but loud: a full-screen intent the system raises
+        // over whatever app is in front. Without it the alarm only lit the shade,
+        // which is easy to miss while reading or with the phone face down.
+        val fullScreen = alertIntent(
+            context = context,
+            title = reminderTitle(prayer),
+            body = "Tap to open Salah times.",
+            requestCode = NOTIFICATION_BASE + prayer.ordinal,
+        )
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_memmu)
             .setContentTitle(reminderTitle(prayer))
@@ -360,7 +405,9 @@ object SalahReminders {
                 ),
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setFullScreenIntent(fullScreen, true)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
             .build()
@@ -378,8 +425,34 @@ object SalahReminders {
     fun reminderTitle(prayer: Prayer): String =
         "MEMMU says: \"${prayer.label} in $LEAD_MINUTES mins - Keep your wudu\""
 
+    /**
+     * Raise the alert activity over the app the learner is in.
+     *
+     * This is the full-screen intent, not a second kind of notification: the
+     * system decides whether it may take the screen, and the notification itself
+     * is posted either way.
+     */
+    private fun alertIntent(
+        context: Context,
+        title: String,
+        body: String,
+        requestCode: Int,
+    ): PendingIntent {
+        val intent = Intent(context, SalahAlertActivity::class.java).apply {
+            putExtra(SalahAlertActivity.EXTRA_TITLE, title)
+            putExtra(SalahAlertActivity.EXTRA_BODY, body)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     /** The same reminder for a prayer the learner added themselves. */
-    fun showCustom(context: Context, label: String, id: String) {
+    fun showCustom(context: Context, label: String, id: String, overApps: Boolean = false) {
         if (!canPost(context)) return
         ensureChannel(context)
 
@@ -394,15 +467,25 @@ object SalahReminders {
             open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val title = "MEMMU says: \"$label in $LEAD_MINUTES mins\""
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_memmu)
-            .setContentTitle("MEMMU says: \"$label in $LEAD_MINUTES mins\"")
+            .setContentTitle(title)
             .setContentText("Tap to open Salah times.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(
+                if (overApps) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER,
+            )
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
-            .build()
+        if (overApps) {
+            builder.setFullScreenIntent(
+                alertIntent(context, title, "Tap to open Salah times.", notificationId),
+                true,
+            )
+        }
+        val notification = builder.build()
         runCatching {
             NotificationManagerCompat.from(context).notify(notificationId, notification)
         }

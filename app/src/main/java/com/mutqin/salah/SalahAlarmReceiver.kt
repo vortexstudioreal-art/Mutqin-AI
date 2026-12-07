@@ -22,7 +22,13 @@ class SalahAlarmReceiver : BroadcastReceiver() {
         val customId = intent.getStringExtra(SalahReminders.EXTRA_CUSTOM_ID)
         val customLabel = intent.getStringExtra(SalahReminders.EXTRA_LABEL)
         if (customId != null && customLabel != null) {
-            if (!SalahMoment.foreground) {
+            // The learner's own switch decides this, not whether the app happens
+            // to be open: "show it over the app" means over whatever is on
+            // screen, which is the whole point of a reminder.
+            val overApps = intent.getStringExtra(SalahReminders.EXTRA_OVERLAY) != "0"
+            if (overApps) {
+                SalahReminders.showCustom(context, customLabel, customId, overApps = true)
+            } else if (!SalahMoment.foreground) {
                 SalahReminders.showCustom(context, customLabel, customId)
             }
             // Re-arm the next occurrence, and keep the obligatory week armed.

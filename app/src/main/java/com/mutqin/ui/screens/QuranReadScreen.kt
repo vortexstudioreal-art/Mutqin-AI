@@ -225,12 +225,15 @@ fun QuranReadScreen(
         if (player.playing != null) player.stop()
     }
 
-    // Unpack the next page while this one is being read. The parse is the
-    // expensive half of a turn, and doing it before the swipe is what makes the
-    // turn feel immediate.
+    // Unpack both neighbours while this page is being read. The parse is the
+    // expensive half of a turn, and a learner who turned forward and then back
+    // was paying it again in the other direction. Doing both on a background
+    // thread means a turn in either direction finds its rows already built.
     LaunchedEffect(currentId, safeIndex, pages) {
-        val next = pages.getOrNull(safeIndex + 1) ?: return@LaunchedEffect
-        withContext(Dispatchers.Default) { warmMushafPage(context, next.number) }
+        withContext(Dispatchers.Default) {
+            pages.getOrNull(safeIndex + 1)?.let { warmMushafPage(context, it.number) }
+            pages.getOrNull(safeIndex - 1)?.let { warmMushafPage(context, it.number) }
+        }
     }
 
     Column(
@@ -262,38 +265,27 @@ fun QuranReadScreen(
                             .fillMaxWidth()
                             .then(pageSwipe),
                     ) {
-                        AnimatedContent(
-                            targetState = page,
-                            transitionSpec = {
-                                // Forward in an RTL book means the new page comes
-                                // from the left; the reverse is the previous leaf.
-                                val forward = (targetState?.number ?: 0) >=
-                                    (initialState?.number ?: 0)
-                                (slideInHorizontally(tween(220)) { width ->
-                                    if (forward) width else -width
-                                } + fadeIn(tween(180))) togetherWith
-                                    (slideOutHorizontally(tween(220)) { width ->
-                                        if (forward) -width else width
-                                    } + fadeOut(tween(180)))
-                            },
-                            label = "mushaf-page",
-                        ) { shown ->
-                            if (shown != null) {
-                                MushafPageView(
-                                    surah = surah,
-                                    page = shown,
-                                    statuses = null,
-                                    currentVerseIdx = -1,
-                                    breathOn = true,
-                                    colors = colors,
-                                    tajweed = store.tajweed,
-                                    playingIdx = playingIdx,
-                                    qariWord = qariWord,
-                                    onTapAyah = { sheetVerse = it },
-                                    onDoubleTapAyah = { playPage(from = it) },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
+                        // A turn is a swap, not an animation. AnimatedContent
+                        // composed BOTH pages — a printed page is fifteen rows
+                        // of about a hundred measured words — and held them for
+                        // 220 ms, which was most of the "the page turn is slow"
+                        // report. The parse is cached and the neighbours are
+                        // pre-warmed, so this swap draws data that already exists.
+                        page?.let { shown ->
+                            MushafPageView(
+                                surah = surah,
+                                page = shown,
+                                statuses = null,
+                                currentVerseIdx = -1,
+                                breathOn = true,
+                                colors = colors,
+                                tajweed = store.tajweed,
+                                playingIdx = playingIdx,
+                                qariWord = qariWord,
+                                onTapAyah = { sheetVerse = it },
+                                onDoubleTapAyah = { playPage(from = it) },
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
                     }
 

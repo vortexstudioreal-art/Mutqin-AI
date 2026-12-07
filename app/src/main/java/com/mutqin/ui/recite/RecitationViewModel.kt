@@ -388,16 +388,22 @@ class RecitationViewModel(
      * Move the highlight with the voice, not with the 500ms debounce.
      *
      * Grading keeps its chunked, debounced rules; this only republishes the
-     * cursor from the interim transcript. Throttled because aligning a whole
-     * surah on every partial word would cost more than it buys, and the eye
-     * cannot use more than a few updates a second.
+     * cursor from the interim transcript. Throttled so a burst of partial
+     * results cannot queue more alignment work than the screen can show; the
+     * window is deliberately short, because a highlight that trails the voice by
+     * a fifth of a second reads as "it is not following me".
      */
     private var lastFastHighlightAt = 0L
 
     private fun fastHighlight() {
         if (!session.isReciting || session.isPaused) return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastFastHighlightAt < 180) return
+        // 60 ms, not 180. The aligner is memoised and the surah is already in
+        // memory, so the throttle was the largest single delay between a word
+        // being recognised and its highlight moving. Sixteen frames a second is
+        // still well under anything the eye can use, and it keeps a burst of
+        // interim results from queueing work the learner will never see.
+        if (now - lastFastHighlightAt < 60) return
         lastFastHighlightAt = now
         if (!session.settleNow()) return
         alignment = session.alignment()

@@ -220,10 +220,13 @@ the last of which is committed (its values are public) so no dashboard
 environment is needed for the Supabase URL and key. A project pointed at the
 repository root builds nothing, because the Vite app lives one level down.
 
-Note that a static Vercel deployment has no `/api/*` routes: `/api/review` and
-`/api/waitlist` live in `worker/index.ts` and only exist on a Workers host. The
-waitlist form and the demo review need them, so the site belongs on the Workers
-deployment above; a Vercel deploy serves the pages but not those endpoints.
+The `/api/*` routes live in `worker/index.ts` and are served on Vercel by the
+catch-all Edge Function in `api/[...path].ts`, which runs that same handler, so
+there is one implementation for both hosts. On Vercel the Supabase pair falls
+back to the public values in `.env.production`; anything secret —
+`ELEVENLABS_API_KEY` for the demo review, `SUPABASE_SERVICE_ROLE_KEY`,
+`RESEND_API_KEY` — still has to be set in the project's environment. Without a
+transcription key `/api/review` answers `503 not_configured`.
 
 Built output only:
 

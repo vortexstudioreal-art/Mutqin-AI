@@ -82,6 +82,8 @@ fun advance(
 
         is LearningEvent.ErrorRecorded -> errorOutcome(state, event, config, review)
 
+        is LearningEvent.WordError -> wordErrorOutcome(state, event, config, review)
+
         is LearningEvent.Hesitation -> hesitationOutcome(state, event, config, review)
 
         is LearningEvent.SessionEnded -> {
@@ -210,6 +212,48 @@ private fun errorOutcome(
         NextAction.Repair(event.ayah, weakness)
     } else {
         adviceForDay(next, config, dayOf(event.at), review)
+    }
+    return LearningOutcome(next, action)
+}
+
+/**
+ * A mistake on one word: the word is marked at full weight, the ayah at a share
+ * of it.
+ *
+ * Both maps are updated because they answer different questions — the heatmap
+ * asks "which word", the repair policy asks "is this ayah worth interrupting
+ * for" — and a single word error should rarely be enough for the latter.
+ */
+private fun wordErrorOutcome(
+    state: PassageState,
+    event: LearningEvent.WordError,
+    config: AdaptiveConfig,
+    review: SpacedReview,
+): LearningOutcome {
+    if (event.ayah !in state.verses || event.word < 0) {
+        return ignored(state, event.at, config, review)
+    }
+
+    val base = state.ensureSession(event.at)
+    val weight = when (event.kind) {
+        ErrorKind.WORD -> config.weaknessPerError
+        ErrorKind.TAJWEED -> config.weaknessPerTajweedError
+    }
+    val words = base.wordWeakness[event.ayah].orEmpty()
+    val wordHeat = (words[event.word] ?: 0.0) + weight
+    val ayahWeakness = base.weaknessOf(event.ayah) + weight * config.wordErrorAyahShare
+    val next = base.copy(
+        wordWeakness = base.wordWeakness + (event.ayah to (words + (event.word to wordHeat))),
+        weakness = base.weakness + (event.ayah to ayahWeakness),
+        lastEventAt = event.at,
+    )
+    val action = when {
+        ayahWeakness >= config.repairThreshold -> NextAction.Repair(event.ayah, ayahWeakness)
+        wordHeat >= config.wordRepairThreshold -> NextAction.Repeat(
+            event.ayah,
+            RepeatReason.BELOW_PASS_MARK,
+        )
+        else -> adviceForDay(next, config, dayOf(event.at), review)
     }
     return LearningOutcome(next, action)
 }
@@ -415,13 +459,6 @@ private fun PassageState.pass(
     weakness = decayed(ayah, config),
     lastEventAt = at,
 )
-
-private fun PassageState.decayed(ayah: Int, config: AdaptiveConfig): Map<Int, Double> {
-    val current = weaknessOf(ayah)
-    if (current <= 0.0) return weakness
-    val next = current - config.weaknessDecayPerPass
-    return if (next <= 0.0) weakness - ayah else weakness + (ayah to next)
-}
 
 /**
  * An event the engine cannot place is ignored, but the state still records that

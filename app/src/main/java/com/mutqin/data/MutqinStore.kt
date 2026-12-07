@@ -42,6 +42,9 @@ import com.mutqin.core.learn.LearningProfile
 import com.mutqin.core.learn.LearningStyle
 import com.mutqin.core.learn.SessionPace
 import com.mutqin.core.learn.StudyGuide
+import com.mutqin.core.learning.PassageState
+import com.mutqin.core.learning.decodePassage
+import com.mutqin.core.learning.encode
 import com.mutqin.core.learn.dailyAyahEstimate
 import com.mutqin.core.learn.learnedMinutesPerAyah
 import com.mutqin.core.quran.MushafLayout
@@ -226,6 +229,19 @@ class MutqinStore(private val context: Context) {
     fun savePlan(state: HifzPlanState) {
         prefs.edit().putString(KEY_PLAN, state.toJson()).apply()
     }
+
+    /**
+     * The adaptive engine's memory of the passage worked on last.
+     *
+     * One slot, not a table: the learner opens one lesson at a time, and the
+     * stored passage carries its own id so a lesson for a different group starts
+     * clean rather than inheriting another passage's weaknesses. The shape is
+     * `core.learning`'s — see `encode`/`decodePassage` — so this class only
+     * moves the text.
+     */
+    var passageState: PassageState?
+        get() = decodePassage(prefs.getString(KEY_PASSAGE, null))
+        set(value) = prefs.edit().putString(KEY_PASSAGE, value?.encode()).apply()
 
     /** Device-local day key, kept here so callers never format dates themselves. */
     fun today(): String = localDateKey()
@@ -501,6 +517,7 @@ class MutqinStore(private val context: Context) {
         const val KEY_BOOKMARKS = "quran.bookmarks"
         const val KEY_AZKAR = "azkar.saved"
         const val KEY_PLAN = "hifz.plan"
+        const val KEY_PASSAGE = "hifz.passage"
         const val KEY_TAJWEED = "reading.tajweed"
         const val KEY_QURAN_TEXT_SIZE = "quran.textSize"
         const val KEY_GOAL = "learn.goal"

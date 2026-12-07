@@ -39,6 +39,20 @@ sealed interface LearningEvent {
         override val at: Long,
     ) : LearningEvent
 
+    /**
+     * A mistake on one word inside [ayah].
+     *
+     * The ayah-level [accuracy] says how the whole recitation went; this says
+     * which word failed, which is the only way to build a word-level heatmap
+     * instead of colouring a whole ayah red for one dropped letter.
+     */
+    data class WordError(
+        val ayah: Int,
+        val word: Int,
+        val kind: ErrorKind = ErrorKind.WORD,
+        override val at: Long,
+    ) : LearningEvent
+
     /** The learner stopped for [millis] in the middle of [ayah]. */
     data class Hesitation(
         val ayah: Int,

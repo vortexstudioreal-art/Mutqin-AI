@@ -39,6 +39,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,7 +66,18 @@ import com.mutqin.core.hifz.LessonCoach
 import com.mutqin.core.hifz.advance
 import com.mutqin.core.hifz.grade
 import com.mutqin.core.hifz.listened
+import com.mutqin.core.hifz.repair
 import com.mutqin.core.hifz.restart
+import com.mutqin.core.learning.AdaptiveConfig
+import com.mutqin.core.learning.ErrorKind
+import com.mutqin.core.learning.FatigueLevel
+import com.mutqin.core.learning.LearningEvent
+import com.mutqin.core.learning.PassageState
+import com.mutqin.core.learning.advance as advanceAdaptive
+import com.mutqin.core.learning.afterPass
+import com.mutqin.core.learning.afterRepair
+import com.mutqin.core.learning.fatigueOf
+import com.mutqin.core.learning.phaseOf
 import com.mutqin.core.quran.Surah
 import com.mutqin.core.recite.WordStatus
 import com.mutqin.ui.components.AppCard
@@ -131,6 +143,36 @@ internal fun FocusLessonScreen(
 
     var lesson by remember(verses) { mutableStateOf(FocusLesson(verses)) }
     var lastScore by remember(verses) { mutableStateOf<Int?>(null) }
+    // The adaptive engine already owns a passage's memory: how many attempts on
+    // this ayah have failed, how weak it is, when it is due for review. The
+    // lesson asks it after every failed round whether to repair, rather than
+    // running the same rung a third time. Keyed on the group, so a new ayah
+    // starts with a clean passage.
+    val adaptiveConfig = remember { AdaptiveConfig() }
+    val store = remember(context) { com.mutqin.data.StoreHolder.get(context) }
+    val passageId = remember(surah.id, verses) {
+        "${surah.id}:${verses.first()}-${verses.last()}"
+    }
+    var adaptive by remember(passageId) {
+        mutableStateOf(
+            // A saved passage is only reused when it is this passage: another
+            // group's weaknesses must never arrive with a fresh lesson.
+            store.passageState?.takeIf { it.passageId == passageId }
+                ?: PassageState(
+                    passageId = passageId,
+                    surahId = surah.id,
+                    verses = verses,
+                ),
+        )
+    }
+    // Every graded round of this sitting, in order — what fatigue is read from.
+    val gradedEvents = remember(passageId) { mutableStateListOf<LearningEvent>() }
+    var fatigue by remember(passageId) { mutableStateOf(FatigueLevel.FRESH) }
+
+    // The engine's memory is written after every round, so closing the app
+    // mid-passage keeps the word heat and the repair history.
+    LaunchedEffect(adaptive) { store.passageState = adaptive }
+
     var award by remember(verses) { mutableStateOf<LessonAward?>(null) }
     var playingAll by remember(verses) { mutableStateOf(false) }
     var qariRepeats by remember(verses) { mutableIntStateOf(3) }
@@ -143,9 +185,11 @@ internal fun FocusLessonScreen(
     // A short preparing screen — MEMMU with a fact about the Quran — gives the
     // page, the audio queue and the engine a moment, and starts the lesson on
     // purpose rather than by accident.
-    var preparing by remember(verses) { mutableStateOf(true) }
-    var factIndex by remember(verses) { mutableIntStateOf(0) }
-    LaunchedEffect(verses) {
+    // Keyed on the surah as well as the group: a lesson that arrives from another
+    // surah must show its skeleton, not reuse the previous lesson's ready flag.
+    var preparing by remember(surah.id, verses) { mutableStateOf(true) }
+    var factIndex by remember(surah.id, verses) { mutableIntStateOf(0) }
+    LaunchedEffect(surah.id, verses) {
         delay(1_800)
         preparing = false
     }
@@ -195,6 +239,13 @@ internal fun FocusLessonScreen(
     // looping a wave.
     val reciter = rememberVerseRangeReciter(surah, verses.first(), verses.last())
     val state by reciter.vm.state.collectAsStateWithLifecycle()
+
+    // A new lesson starts from nothing. The recogniser and the coloured words
+    // belong to the round that just ended; leaving them in place is what made a
+    // fresh lesson show the previous result before its skeleton.
+    LaunchedEffect(surah.id, verses) {
+        reciter.vm.reset()
+    }
     val voicePulse = remember { Animatable(0f) }
     LaunchedEffect(state.transcript, state.currentWordIdx, state.isReciting) {
         if (state.isReciting && (state.transcript.isNotBlank() || state.currentWordIdx > 0)) {
@@ -261,9 +312,54 @@ internal fun FocusLessonScreen(
             // By now the engine has decoded the closing words and published
             // them; reading the view-model's own value is the settled result,
             // not a stale frame.
-            val score = groupScore(reciter.vm.state.value.wordStatuses, offset, verses)
+            val settled = reciter.vm.state.value
+            val score = groupScore(settled.wordStatuses, offset, verses)
             lastScore = score
-            val after = before.grade(score / 100.0)
+            val passed = score >= (FOCUS_PASS_MARK * 100).toInt()
+            val at = System.currentTimeMillis()
+            val accuracy = score / 100.0
+            gradedEvents += LearningEvent.AyahRecited(verses.first(), accuracy, at)
+            fatigue = fatigueOf(gradedEvents, at, adaptiveConfig)
+
+            // Ask the engine what this round means. A miss names the words that
+            // slipped first, so the heatmap learns *where* inside the ayah the
+            // trouble is; then the round itself is counted. Two failed attempts
+            // on the same rung are a persistent weakness, and the answer to that
+            // is Repair — hear and echo the ayah again — not a third identical
+            // test.
+            var engine = adaptive
+            if (!passed) {
+                wordErrors(settled.wordStatuses, offset, verses).forEach { slip ->
+                    engine = advanceAdaptive(
+                        state = engine,
+                        event = LearningEvent.WordError(
+                            ayah = slip.first,
+                            word = slip.second,
+                            kind = slip.third,
+                            at = at,
+                        ),
+                        config = adaptiveConfig,
+                    ).state
+                }
+                engine = advanceAdaptive(
+                    state = engine,
+                    event = LearningEvent.AyahRecited(verses.first(), accuracy, at),
+                    config = adaptiveConfig,
+                ).state
+            } else {
+                // A clean round decays the ayah's penalty rather than erasing
+                // the passage's memory. Wiping the whole state would forget
+                // every repaired ayah and every hot word the moment one round
+                // went well, which is the opposite of adaptive.
+                engine = engine.afterPass(verses.first(), adaptiveConfig)
+            }
+            val needsRepair = !passed &&
+                engine.failedAttempts >= adaptiveConfig.repairAfterFailedAttempts
+            // The misses that caused the repair are spent on it. Without this
+            // the counter stays full, and one slip after the repair would send
+            // the learner straight back into Repair again.
+            adaptive = if (needsRepair) engine.afterRepair() else engine
+            val after = if (needsRepair) before.repair() else before.grade(score / 100.0)
             lesson = after
             if (after.stage != before.stage) reciter.vm.reset()
             if (after.credited && !before.credited) {
@@ -288,6 +384,7 @@ internal fun FocusLessonScreen(
     fun selfMark() {
         lastScore = 100
         val before = lesson
+        adaptive = adaptive.afterPass(verses.first(), adaptiveConfig)
         lesson = lesson.grade(1.0)
         if (lesson.credited && !before.credited) {
             award = onCredited(100, elapsedSeconds())
@@ -295,6 +392,21 @@ internal fun FocusLessonScreen(
     }
 
     val hidden = lesson.hiddenShare > 0f
+
+    // Where the adaptive ladder has the learner, as one word: the rung they are
+    // on, or Repair/Mastery/Review once the engine has moved past the ladder.
+    val phase = remember(adaptive) {
+        phaseOf(adaptive, adaptiveConfig, System.currentTimeMillis())
+    }
+
+    // Word heat across the lesson's ayat, 0 (cold) to 1 (needs repair), taken
+    // from the engine's own word memory so the strip and the repair policy
+    // cannot disagree.
+    val heat = remember(adaptive, verses) {
+        verses.flatMap { idx ->
+            adaptive.wordHeat(idx, surah.wordsOf(idx).size, adaptiveConfig)
+        }
+    }
 
     // Which word of the currently-recited ayah the Qari is on.
     //
@@ -462,7 +574,12 @@ internal fun FocusLessonScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "LESSON",
+                                    text = "LESSON · " +
+                                        if (lesson.credited) {
+                                            "COMPLETE"
+                                        } else {
+                                            phase.title.uppercase(Locale.ROOT)
+                                        },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Gold,
                                 )
@@ -506,6 +623,27 @@ internal fun FocusLessonScreen(
                                 color = InkSoft,
                                 textAlign = TextAlign.Center,
                             )
+
+                            if (heat.any { it > 0.01 }) {
+                                Text(
+                                    text = "Where it slips",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = InkFaint,
+                                    modifier = Modifier.padding(top = 12.dp),
+                                )
+                                WordHeatStrip(heat)
+                            }
+
+                            if (fatigue == FatigueLevel.FATIGUED) {
+                                Text(
+                                    text = "A run of misses. A short break now holds " +
+                                        "better than another round.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Gold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(top = 10.dp),
+                                )
+                            }
 
                             Spacer(Modifier.height(14.dp))
 
@@ -1206,12 +1344,70 @@ private fun buildLessonAyah(
     }
 }
 
+/**
+ * The words that slipped, as `(verse index, word index, kind)` triples.
+ *
+ * A dropped word is a hole in the text; a weak one was said but not cleanly,
+ * which is a tajweed-weight slip. Both are evidence for the heatmap, and the
+ * engine decides what they add up to.
+ */
+private fun wordErrors(
+    statuses: List<List<WordStatus>>,
+    offset: Int,
+    verses: List<Int>,
+): List<Triple<Int, Int, ErrorKind>> = buildList {
+    verses.forEach { idx ->
+        statuses.getOrNull(idx - offset).orEmpty().forEachIndexed { word, status ->
+            when (status) {
+                WordStatus.MISSED -> add(Triple(idx, word, ErrorKind.WORD))
+                WordStatus.WEAK -> add(Triple(idx, word, ErrorKind.TAJWEED))
+                WordStatus.DEFAULT, WordStatus.CORRECT, WordStatus.CURRENT -> Unit
+            }
+        }
+    }
+}
+
 /** Overall grade across the lesson's ayat, as a percentage. */
 private fun groupScore(
     statuses: List<List<WordStatus>>,
     offset: Int,
     verses: List<Int>,
 ): Int = scoreOf(verses.flatMap { idx -> statuses.getOrNull(idx - offset).orEmpty() })
+
+/**
+ * One thin bar per word of the lesson, shaded by how hot the engine thinks it is.
+ *
+ * Deliberately not a colour on the Arabic text: the letterforms are the thing
+ * being learned and must not be tinted by a memory that may be weeks old. A
+ * bar strip under the ayah says the same thing without ever touching the script.
+ */
+@Composable
+private fun WordHeatStrip(heat: List<Double>) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        heat.forEach { value ->
+            val strength = value.coerceIn(0.0, 1.0).toFloat()
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (strength <= 0.01f) {
+                            Primary.copy(alpha = 0.12f)
+                        } else {
+                            WrongRed.copy(alpha = 0.25f + 0.75f * strength)
+                        },
+                    ),
+            )
+        }
+    }
+}
 
 /**
  * One filling line for the whole lesson, instead of four named stages.

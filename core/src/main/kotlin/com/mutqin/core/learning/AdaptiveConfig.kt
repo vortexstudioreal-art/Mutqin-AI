@@ -52,6 +52,55 @@ data class AdaptiveConfig(
      */
     val repairThreshold: Double = 1.5,
 
+    /**
+     * Failed attempts on the same ayah before the lesson stops re-testing it.
+     *
+     * Distinct from [repairThreshold]: that is weakness accumulated across a
+     * passage, this is a single round that keeps failing. Two identical attempts
+     * are the point where teaching stops happening, so the lesson sends the
+     * learner back to hear and echo the ayah instead of a third test.
+     */
+    val repairAfterFailedAttempts: Int = 2,
+
+    /**
+     * Weakness at which a single word is hot in the word-level heatmap.
+     *
+     * Lower than [repairThreshold] on purpose: a word is a much smaller unit
+     * than an ayah, so it takes less evidence to say which word is the trouble.
+     */
+    val wordRepairThreshold: Double = 1.0,
+
+    /**
+     * Share of a word error's weight that also lands on the whole ayah.
+     *
+     * Under 1 so the ayah is pulled back for repair only when the errors add up
+     * to a real pattern, while the word itself is marked immediately.
+     */
+    val wordErrorAyahShare: Double = 0.5,
+
+    /**
+     * Successful reviews at which a completed passage counts as mastered.
+     *
+     * The first review is the completion itself, so three means two deliberate
+     * recalls after it — enough to see the spacing take hold.
+     */
+    val masteredReviews: Int = 3,
+
+    /** Successful reviews at which a passage is held long-term. */
+    val longTermReviews: Int = 5,
+
+    /** Graded attempts inside [fatigueWindowMillis] before a sitting looks tiring. */
+    val fatigueAttempts: Int = 8,
+
+    /** Misses inside the window that mean the learner is losing the thread. */
+    val fatigueMisses: Int = 3,
+
+    /** Share of recent attempts that may miss before the sitting is called fatigued. */
+    val fatigueMissRate: Double = 0.4,
+
+    /** How far back fatigue looks, in milliseconds. */
+    val fatigueWindowMillis: Long = 15 * 60 * 1000L,
+
     /** A pause at least this long during a recital counts as hesitation. */
     val hesitationMillis: Long = 1_500L,
 
@@ -78,7 +127,22 @@ data class AdaptiveConfig(
         require(weaknessPerFailedAttempt >= 0.0) { "weaknessPerFailedAttempt cannot be negative." }
         require(weaknessDecayPerPass >= 0.0) { "weaknessDecayPerPass cannot be negative." }
         require(repairThreshold > 0.0) { "repairThreshold must be positive." }
+        require(repairAfterFailedAttempts >= 1) {
+            "repairAfterFailedAttempts must allow at least one attempt."
+        }
         require(hesitationMillis >= 0) { "hesitationMillis cannot be negative." }
+        require(wordRepairThreshold > 0.0) { "wordRepairThreshold must be positive." }
+        require(wordErrorAyahShare in 0.0..1.0) {
+            "wordErrorAyahShare must be a fraction between 0 and 1."
+        }
+        require(masteredReviews >= 1) { "masteredReviews must allow at least one review." }
+        require(longTermReviews > masteredReviews) {
+            "longTermReviews must be above masteredReviews."
+        }
+        require(fatigueAttempts >= 1) { "fatigueAttempts must allow at least one attempt." }
+        require(fatigueMisses >= 1) { "fatigueMisses must allow at least one miss." }
+        require(fatigueMissRate in 0.0..1.0) { "fatigueMissRate must be between 0 and 1." }
+        require(fatigueWindowMillis > 0) { "fatigueWindowMillis must be positive." }
         require(fillShares.isNotEmpty()) { "The Fill stage needs at least one round." }
         require(fillShares.all { it in 0f..1f }) { "Fill shares are fractions between 0 and 1." }
         require(ayahsPerSession >= 1) { "A session must allow at least one ayah." }

@@ -125,6 +125,16 @@ fun FocusLesson.grade(score: Double): FocusLesson {
 fun FocusLesson.restart(): FocusLesson = FocusLesson(verses)
 
 /**
+ * The adaptive engine's REPAIR verdict, as a ladder state.
+ *
+ * Repair is not a restart: the learner keeps the ayah in front of them and goes
+ * back to hearing and echoing it before the text is hidden again. Starting from
+ * Listen is deliberate — the failing segment is re-taught, not re-tested.
+ */
+fun FocusLesson.repair(): FocusLesson =
+    if (credited) this else copy(stage = FocusStage.ECHO, fillStep = 0)
+
+/**
  * The share of words still visible, given a hidden share and a number of words.
  *
  * At least one word stays visible while anything is hidden: a fill round with

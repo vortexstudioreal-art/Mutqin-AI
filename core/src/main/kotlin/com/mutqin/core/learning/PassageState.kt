@@ -41,6 +41,14 @@ data class PassageState(
      * cleanly, so a passage that has been repaired stops being interrupted.
      */
     val weakness: Map<Int, Double> = emptyMap(),
+    /**
+     * Per-word weakness, keyed by ayah and then by word position.
+     *
+     * The ayah-level [weakness] says *which ayah* has faded; this says *where*
+     * inside it, which is what a word-level heatmap needs. Sparse: only words
+     * that have actually been missed appear.
+     */
+    val wordWeakness: Map<Int, Map<Int, Double>> = emptyMap(),
     /** Successful reviews since the passage was first completed. */
     val reviews: Int = 0,
     /** Epoch day the next review is due, once [completed]. */
@@ -83,6 +91,24 @@ data class PassageState(
     /** Weakness of [ayah], or 0 when it has never been marked. */
     fun weaknessOf(ayah: Int): Double = weakness[ayah] ?: 0.0
 
+    /** Weakness of word [word] in [ayah], or 0 when it has never been missed. */
+    fun wordWeaknessOf(ayah: Int, word: Int): Double =
+        wordWeakness[ayah]?.get(word) ?: 0.0
+
+    /**
+     * Heat for each word of [ayah], 0 (cold) to 1 (needs repair).
+     *
+     * Normalised against the config's word threshold so a renderer does not
+     * have to know how weakness is scaled — it gets a shade per word.
+     */
+    fun wordHeat(ayah: Int, words: Int, config: AdaptiveConfig = AdaptiveConfig()): List<Double> {
+        if (words <= 0) return emptyList()
+        val threshold = config.wordRepairThreshold.coerceAtLeast(1e-9)
+        return (0 until words).map { word ->
+            (wordWeaknessOf(ayah, word) / threshold).coerceIn(0.0, 1.0)
+        }
+    }
+
     /**
      * Whether a completed passage is due for review on [today].
      *
@@ -94,4 +120,44 @@ data class PassageState(
         today: Long,
         review: SpacedReview = ExpandingReview,
     ): Boolean = completed && review.isDue(reviewDueDay, today)
+}
+
+/**
+ * The passage after the learner has been sent back for repair.
+ *
+ * A repair is the engine's answer to repeated misses, and the misses that
+ * triggered it are spent: they bought the re-teach. Keeping the count would mean
+ * the *next* slip lands on an already-full counter and drops the learner straight
+ * back into Repair, so a single error after a repair would feel like a loop with
+ * no way out. The same applies to the ayah's accumulated penalty — the ayah has
+ * just been re-taught, and re-testing it against its old score is not evidence
+ * about the re-teach.
+ */
+fun PassageState.afterRepair(): PassageState = copy(
+    failedAttempts = 0,
+    weakness = weakness - currentAyah,
+)
+
+/**
+ * The passage after a round of [ayah] was passed cleanly.
+ *
+ * Only the miss counter and that ayah's penalty move: the round was a pass, so
+ * the ladder is unchanged and the rest of the passage's memory is untouched. The
+ * decay is the same one the engine applies to a passing event — a repaired ayah
+ * is gradually forgotten as a problem instead of staying flagged forever.
+ */
+fun PassageState.afterPass(
+    ayah: Int,
+    config: AdaptiveConfig = AdaptiveConfig(),
+): PassageState = copy(
+    failedAttempts = 0,
+    weakness = decayed(ayah, config),
+)
+
+/** [weakness] with [ayah]'s penalty reduced by one clean pass, or removed. */
+internal fun PassageState.decayed(ayah: Int, config: AdaptiveConfig): Map<Int, Double> {
+    val current = weaknessOf(ayah)
+    if (current <= 0.0) return weakness
+    val next = current - config.weaknessDecayPerPass
+    return if (next <= 0.0) weakness - ayah else weakness + (ayah to next)
 }

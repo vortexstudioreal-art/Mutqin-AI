@@ -131,21 +131,18 @@ export default function WaitlistForm({
         <p className="eyebrow">You&rsquo;re on the list!</p>
         <h2>Thank you for your interest in Mutqin.</h2>
         <p className="muted">
-          We saved <strong>{email.trim().toLowerCase()}</strong>. We&rsquo;ll keep you updated — and
-          there is nothing else to confirm.
+          We&rsquo;ll let you know as soon as Mutqin is ready. There is nothing else to confirm.
         </p>
         {emailStatus === 'sent' && (
           <p className="small waitlist-note-ok">A confirmation is on its way to your inbox.</p>
         )}
         {emailStatus === 'not_configured' && (
           <p className="tiny muted">
-            Your address is saved. Confirmation email is not switched on for this deployment yet.
+            Confirmation emails are not switched on for this deployment yet.
           </p>
         )}
         {emailStatus === 'failed' && (
-          <p className="tiny muted">
-            Your address is saved, but the confirmation email could not be sent just now.
-          </p>
+          <p className="tiny muted">The confirmation email could not be sent just now.</p>
         )}
       </div>
     );

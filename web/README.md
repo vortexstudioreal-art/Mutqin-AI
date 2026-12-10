@@ -215,18 +215,26 @@ Google sign-in was removed from the site; there is no OAuth client to configure.
 ## Deploy
 
 On Vercel the project's **Root Directory must be `web`**. That is what makes
-Vercel pick up `web/package.json`, `web/vercel.json` and `web/.env.production` —
-the last of which is committed (its values are public) so no dashboard
-environment is needed for the Supabase URL and key. A project pointed at the
-repository root builds nothing, because the Vite app lives one level down.
+Vercel pick up `web/package.json` and `web/vercel.json`. A project pointed at
+the repository root builds nothing, because the Vite app lives one level down.
+
+The public Supabase URL and publishable key live in `config/public.ts` and
+nowhere else: the browser client (`src/lib/supabase.ts`), the Worker and the
+Edge Function all import that module, so rotating a key is one edit and the
+browser and the API can never point at different projects. No dashboard
+environment is needed for them, and a local `.env` can still override them.
 
 The `/api/*` routes live in `worker/index.ts` and are served on Vercel by the
 catch-all Edge Function in `api/[...path].ts`, which runs that same handler, so
-there is one implementation for both hosts. On Vercel the Supabase pair falls
-back to the public values in `.env.production`; anything secret —
+there is one implementation for both hosts. Anything secret —
 `ELEVENLABS_API_KEY` for the demo review, `SUPABASE_SERVICE_ROLE_KEY`,
 `RESEND_API_KEY` — still has to be set in the project's environment. Without a
 transcription key `/api/review` answers `503 not_configured`.
+
+Vercel accepts at most 4.5 MB in an Edge Function request, so the review upload
+is capped at `MAX_AUDIO_BYTES` (4 MB, in the same `config/public.ts`) and
+answered with `413 too_large` and a sentence rather than the host's bare 413.
+The demo checks the same limit before it uploads.
 
 Built output only:
 

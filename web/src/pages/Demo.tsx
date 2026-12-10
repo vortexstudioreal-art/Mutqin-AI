@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { MAX_AUDIO_BYTES, MAX_AUDIO_LABEL } from '../../config/public';
 import { passageById, type Passage } from '../data/passages';
 import { isSpellingVariant, tokenize } from '../../worker/compare';
 import { track } from '../lib/analytics';
@@ -429,12 +430,34 @@ export default function Demo() {
   async function reviewBlob(blob: Blob) {
     setRecState('reviewing');
     setNotice(null);
+
+    // Checked here as well as on the server: a host that refuses the body at the
+    // edge never lets the request reach our handler, so its own 413 would be the
+    // only answer. Refusing a long recording before it is sent gives a sentence
+    // the visitor can act on.
+    if (blob.size > MAX_AUDIO_BYTES) {
+      setRecState('idle');
+      setNotice(
+        `That recording is larger than ${MAX_AUDIO_LABEL}. Recite a few ayahs at a time and try again.`,
+      );
+      track('review_failed', { surah: SURAH, stage, error: 'too_large' });
+      return;
+    }
+
     const form = new FormData();
     form.append('audio', blob, `recitation.${extensionFor(blob.type)}`);
     form.append('verses', JSON.stringify(passage.verses));
 
     try {
       const response = await fetch('/api/review', { method: 'POST', body: form });
+      if (response.status === 413) {
+        setRecState('idle');
+        setNotice(
+          `That recording is larger than ${MAX_AUDIO_LABEL}. Recite a few ayahs at a time and try again.`,
+        );
+        track('review_failed', { surah: SURAH, stage, status: 413, error: 'too_large' });
+        return;
+      }
       const payload = (await response.json()) as
         | ReviewResponse
         | { error: string; detail?: string };

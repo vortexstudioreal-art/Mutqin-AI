@@ -12,6 +12,11 @@
  * served by the Worker's asset binding, which does not exist on this host.
  */
 import worker, { type Env } from '../worker/index';
+import {
+  MAX_AUDIO_LABEL,
+  PUBLIC_SUPABASE_ANON_KEY,
+  PUBLIC_SUPABASE_URL,
+} from '../config/public';
 
 export const config = { runtime: 'edge' };
 
@@ -20,26 +25,32 @@ export const config = { runtime: 'edge' };
 declare const process: { env: Record<string, string | undefined> };
 
 /**
- * The public Supabase pair, mirrored from `web/.env.production`.
+ * The host's request body ceiling, in bytes.
  *
- * Both values are shipped to every visitor inside the bundle anyway, and row
- * level security is the boundary, so the waitlist works on this host with no
- * dashboard configuration. Anything secret — the transcription key, the service
- * role key — has to come from `process.env`; without it `/api/review` answers
- * `not_configured` rather than pretending to work.
+ * A Vercel Edge Function is handed at most 4.5 MB; a larger body is refused by
+ * the platform before this code runs, with a body that is not our JSON. Checking
+ * a declared length up front means a request that does reach us is answered in
+ * the same shape as every other error, and the client can show one clear
+ * sentence either way.
  */
-const PUBLIC_SUPABASE_URL = 'https://ncnavnebqrlrqfljmikf.supabase.co';
-const PUBLIC_SUPABASE_ANON_KEY = 'sb_publishable_0YKkGddHD6-TWZVCMG2-0A_y4i0dzkZ';
+const HOST_BODY_LIMIT = 4.5 * 1024 * 1024;
+
+const json = (body: unknown, status: number) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
+
+const TOO_LARGE = {
+  error: 'too_large',
+  detail: `The recording is larger than ${MAX_AUDIO_LABEL}. Trim it to a few ayahs and try again.`,
+};
 
 const trim = (value: string | undefined): string | undefined => value?.trim() || undefined;
 
 const env: Env = {
   ASSETS: {
-    fetch: async () =>
-      new Response(JSON.stringify({ error: 'not_found' }), {
-        status: 404,
-        headers: { 'content-type': 'application/json; charset=utf-8' },
-      }),
+    fetch: async () => json({ error: 'not_found' }, 404),
   },
   OPENAI_API_KEY: trim(process.env.OPENAI_API_KEY),
   OPENAI_BASE_URL: trim(process.env.OPENAI_BASE_URL),
@@ -58,12 +69,15 @@ const env: Env = {
 export default function handler(request: Request): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (!pathname.startsWith('/api/')) {
-    return Promise.resolve(
-      new Response(JSON.stringify({ error: 'not_found' }), {
-        status: 404,
-        headers: { 'content-type': 'application/json; charset=utf-8' },
-      }),
-    );
+    return Promise.resolve(json({ error: 'not_found' }, 404));
   }
+
+  if (pathname === '/api/review') {
+    const declared = Number(request.headers.get('content-length') ?? '');
+    if (Number.isFinite(declared) && declared > HOST_BODY_LIMIT) {
+      return Promise.resolve(json(TOO_LARGE, 413));
+    }
+  }
+
   return worker.fetch(request, env);
 }

@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { PUBLIC_SUPABASE_ANON_KEY, PUBLIC_SUPABASE_URL } from '../../config/public';
 
 /**
  * The Supabase project behind the site.
@@ -7,9 +8,16 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
  * because row level security is the boundary. The browser uses this client for
  * two things: anonymous event inserts, and the admin session that reads the
  * dashboard.
+ *
+ * The values come from `config/public.ts`, the same module the Vercel Edge
+ * Function reads, so a key rotation is one edit. A local `.env` can still
+ * override them for working against a different project.
  */
-const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
-const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
+const url =
+  (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || PUBLIC_SUPABASE_URL;
+const anonKey =
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ||
+  PUBLIC_SUPABASE_ANON_KEY;
 
 export const isSupabaseConfigured = Boolean(url && anonKey);
 

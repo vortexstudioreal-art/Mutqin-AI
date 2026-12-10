@@ -15,5 +15,5 @@
     "noEmit": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "worker", "api"]
+  "include": ["src", "worker", "api", "config"]
 }

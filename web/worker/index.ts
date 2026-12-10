@@ -8,6 +8,7 @@
  * audio goes browser -> this Worker -> provider, and the audio is not stored
  * anywhere on the way.
  */
+import { MAX_AUDIO_BYTES, MAX_AUDIO_LABEL } from '../config/public';
 import { reviewRecitation, type ReviewResult } from './compare';
 
 export interface Env {
@@ -32,7 +33,6 @@ const MODEL_DEFAULT = 'gpt-4o-transcribe';
 const BASE_DEFAULT = 'https://api.openai.com/v1';
 const ELEVEN_MODEL_DEFAULT = 'scribe_v2';
 const ELEVEN_BASE = 'https://api.elevenlabs.io/v1';
-const MAX_BYTES = 8 * 1024 * 1024;
 const ACCEPTED_TYPES = [
   'audio/webm',
   'audio/ogg',
@@ -504,8 +504,14 @@ async function handleReview(request: Request, env: Env): Promise<Response> {
   if (file.size === 0) {
     return json({ error: 'empty_audio', detail: 'The recording was empty.' }, 400);
   }
-  if (file.size > MAX_BYTES) {
-    return json({ error: 'too_large', detail: 'Recording is larger than 8 MB.' }, 413);
+  if (file.size > MAX_AUDIO_BYTES) {
+    return json(
+      {
+        error: 'too_large',
+        detail: `The recording is larger than ${MAX_AUDIO_LABEL}. Trim it to a few ayahs and try again.`,
+      },
+      413,
+    );
   }
   if (file.type && !ACCEPTED_TYPES.some((t) => file.type.startsWith(t.split(';')[0]))) {
     return json({ error: 'unsupported_audio', detail: `Unsupported audio type ${file.type}.` }, 415);

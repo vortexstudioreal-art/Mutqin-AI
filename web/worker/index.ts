@@ -546,6 +546,92 @@ async function handleReview(request: Request, env: Env): Promise<Response> {
   });
 }
 
+/**
+ * The ustaz's voice.
+ *
+ * ElevenLabs text to speech, with the same key the transcription uses. The
+ * browser never sees the key, and the route is throttled like the others so a
+ * public page cannot drain the voice credits: the text is short feedback, not a
+ * recitation, and it is capped well below what a lesson needs.
+ */
+const USTAZ_VOICES = {
+  male: 'JBFqnCBsd6RMkjVDRZzb',
+  female: 'EXAVITQu4vr4xnSDxMaL',
+} as const;
+
+async function handleUstaz(request: Request, env: Env): Promise<Response> {
+  const ip = clientIp(request);
+  if (!allowed(`ustaz:${ip}`, 12, 10 * 60 * 1000)) {
+    return json({ error: 'rate_limited', detail: 'Too much voice guidance from this connection. Try again shortly.' }, 429);
+  }
+
+  const key = env.ELEVENLABS_API_KEY?.trim();
+  if (!key) {
+    return json(
+      {
+        error: 'not_configured',
+        detail: 'Voice guidance needs ELEVENLABS_API_KEY in the site secrets. The written note still applies.',
+      },
+      503,
+    );
+  }
+
+  let body: { text?: unknown; voice?: unknown };
+  try {
+    body = (await request.json()) as { text?: unknown; voice?: unknown };
+  } catch {
+    return json({ error: 'bad_request', detail: 'Expected JSON.' }, 400);
+  }
+  const text = cleanText(body.text, 600);
+  if (!text) {
+    return json({ error: 'bad_request', detail: 'text is required.' }, 400);
+  }
+  const voice = body.voice === 'female' ? USTAZ_VOICES.female : USTAZ_VOICES.male;
+
+  let response: Response;
+  try {
+    response = await fetch(
+      `https://api.elevenlabs.io/v1/text-to-speech/${voice}?output_format=mp3_44100_128`,
+      {
+        method: 'POST',
+        headers: { 'xi-api-key': key, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          model_id: 'eleven_multilingual_v2',
+          // A teacher reads slowly and warmly, so the pace is under 1.0.
+          voice_settings: { stability: 0.6, similarity_boost: 0.75, style: 0.3, use_speaker_boost: true, speed: 0.9 },
+        }),
+      },
+    );
+  } catch (error) {
+    return json(
+      { error: 'upstream_unreachable', detail: error instanceof Error ? error.message : 'network failure' },
+      502,
+    );
+  }
+
+  if (!response.ok) {
+    const raw = (await response.text()).slice(0, 300);
+    // A scoped key can transcribe, or transpose, without being allowed to
+    // speak. That is a setup problem, so name it instead of blaming the lesson.
+    if (response.status === 401 || raw.includes('permission')) {
+      return json(
+        {
+          error: 'engine_permission',
+          detail: 'The ElevenLabs key cannot speak. Enable text_to_speech on the key in ElevenLabs.',
+        },
+        502,
+      );
+    }
+    return json({ error: 'upstream_error', detail: raw }, 502);
+  }
+
+  return new Response(await response.arrayBuffer(), {
+    status: 200,
+    headers: { 'content-type': 'audio/mpeg', 'cache-control': 'no-store' },
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -563,6 +649,7 @@ export default {
           ? env.ELEVENLABS_STT_MODEL?.trim() || ELEVEN_MODEL_DEFAULT
           : env.TRANSCRIBE_MODEL?.trim() || MODEL_DEFAULT,
         email: Boolean(env.RESEND_API_KEY?.trim()),
+        voice: Boolean(env.ELEVENLABS_API_KEY?.trim()),
         waitlist: Boolean(
           env.SUPABASE_URL?.trim() &&
             (env.SUPABASE_SERVICE_ROLE_KEY?.trim() || env.SUPABASE_ANON_KEY?.trim()),
@@ -607,6 +694,20 @@ export default {
       }
       try {
         return await handleReview(request, env);
+      } catch (error) {
+        return json(
+          { error: 'server_error', detail: error instanceof Error ? error.message : 'unexpected failure' },
+          500,
+        );
+      }
+    }
+
+    if (url.pathname === '/api/ustaz') {
+      if (request.method !== 'POST') {
+        return json({ error: 'method_not_allowed' }, 405);
+      }
+      try {
+        return await handleUstaz(request, env);
       } catch (error) {
         return json(
           { error: 'server_error', detail: error instanceof Error ? error.message : 'unexpected failure' },

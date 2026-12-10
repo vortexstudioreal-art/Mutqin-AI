@@ -8,3 +8,6 @@ worker-dist/
 .dev.vars.*
 .wrangler/
 *.log
+
+# The founder's first prototype, kept for reference only; not part of this build.
+radiant-reciter-main/

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { MAX_AUDIO_BYTES, MAX_AUDIO_LABEL } from '../../config/public';
 import { passageById, type Passage } from '../data/passages';
 import { isSpellingVariant, tokenize } from '../../worker/compare';
+import { tajweedCuesForVerses, tajweedLessonLine } from '../lib/tajweed';
 import { track } from '../lib/analytics';
 import WaitlistForm from '../components/WaitlistForm';
 
@@ -191,6 +192,29 @@ function verdictOf(result: ReviewResponse | null): 'strong' | 'review' | 'uneval
   return result.accuracy >= 90 && missed === 0 ? 'strong' : 'review';
 }
 
+/**
+ * What a teacher would say about this attempt, in one short spoken note.
+ *
+ * The review knows which words were not heard; it does not know why. So the
+ * note points at the words, and asks for one slow repeat, instead of grading
+ * the recitation.
+ */
+function ustazNote(result: ReviewResponse): string {
+  if (result.unevaluable) {
+    return 'I could not hear that clearly enough to follow. Move somewhere quieter, hold the phone closer, and try again.';
+  }
+  const missed = result.words.filter((w) => w.verdict === 'not-heard');
+  const weak = result.words.filter((w) => w.verdict === 'unclear');
+  if (missed.length === 0 && weak.length === 0) {
+    return 'Masha Allah. Every word of Al-Kawthar was heard. Barakallahu feek — keep it close in your prayers.';
+  }
+  const named = (missed.length ? missed : weak)
+    .slice(0, 3)
+    .map((w) => `${w.expected} in ayah ${w.ayah}`)
+    .join('; ');
+  return `Good effort. Listen again to ${named}. Say each word slowly, then repeat the ayah.`;
+}
+
 function MicGlyph() {
   return (
     <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -236,6 +260,10 @@ export default function Demo() {
   const [playingAyah, setPlayingAyah] = useState<number | null>(null);
   const [audioFailed, setAudioFailed] = useState(false);
   const [follow, setFollow] = useState(Boolean(SpeechRecogniser));
+  /** The ustaz's spoken note, kept after the review moves on. */
+  const [ustazLine, setUstazLine] = useState<string | null>(null);
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [voiceFailed, setVoiceFailed] = useState(false);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -244,6 +272,7 @@ export default function Demo() {
   const startedAtRef = useRef(0);
   const stageStartRef = useRef(Date.now());
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const voiceRef = useRef<HTMLAudioElement | null>(null);
   const liveRef = useRef<SpeechRecognitionLike | null>(null);
   const ayahRefs = useRef<Record<number, HTMLDivElement | null>>({});
   /**
@@ -273,6 +302,8 @@ export default function Demo() {
       if (tickerRef.current) window.clearInterval(tickerRef.current);
       streamRef.current?.getTracks().forEach((track) => track.stop());
       audioRef.current?.pause();
+      voiceRef.current?.pause();
+      voiceRef.current = null;
       liveRef.current?.abort();
       liveRef.current = null;
     };
@@ -476,6 +507,10 @@ export default function Demo() {
       }
       setReview(payload);
       setRecState('idle');
+      // The teacher answers the attempt straight away, as in the prototype.
+      const note = ustazNote(payload);
+      setUstazLine(note);
+      void speak(note);
       track('review_ok', {
         surah: SURAH,
         stage,
@@ -490,6 +525,44 @@ export default function Demo() {
           : 'Could not reach the review service. Check your connection and try again.',
       );
       track('review_failed', { surah: SURAH, stage, error: 'network' });
+    }
+  }
+
+  /**
+   * Speak one note in the ustaz's voice.
+   *
+   * The key stays on the server: this posts text to `/api/ustaz` and plays the
+   * MP3 that comes back. A browser that blocks the sound is not an error the
+   * visitor should chase — the note is on screen and the button is a tap away.
+   */
+  async function speak(text: string) {
+    if (voiceBusy) return;
+    voiceRef.current?.pause();
+    voiceRef.current = null;
+    setVoiceBusy(true);
+    setVoiceFailed(false);
+    try {
+      const response = await fetch('/api/ustaz', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+      if (!response.ok) {
+        setVoiceFailed(true);
+        return;
+      }
+      const url = URL.createObjectURL(await response.blob());
+      const audio = new Audio(url);
+      voiceRef.current = audio;
+      audio.onended = () => {
+        URL.revokeObjectURL(url);
+        if (voiceRef.current === audio) voiceRef.current = null;
+      };
+      await audio.play().catch(() => setVoiceFailed(true));
+    } catch {
+      setVoiceFailed(true);
+    } finally {
+      setVoiceBusy(false);
     }
   }
 
@@ -598,6 +671,10 @@ export default function Demo() {
     micRequestRef.current += 1;
     setStage('listen');
     setReview(null);
+    setUstazLine(null);
+    setVoiceFailed(false);
+    voiceRef.current?.pause();
+    voiceRef.current = null;
     setNotice(null);
     setRecState('idle');
     setElapsed(0);
@@ -608,9 +685,16 @@ export default function Demo() {
     stage === 'recall' ? 'half' : stage === 'full' ? 'all' : 'none';
   const revealed = stage === 'complete' || Boolean(review);
   const recording = recState === 'recording';
+  // The floating control takes over from the inline start/stop pair. It is gone
+  // once there is nothing left to record, so it never sits over the waitlist.
+  const dockOpen = stage !== 'listen' && stage !== 'complete' && !review;
+  const tajweedCues = useMemo(
+    () => tajweedCuesForVerses(SURAH, passage.verses.map((verse) => verse.number)),
+    [passage],
+  );
 
   return (
-    <section className="demo-page">
+    <section className={`demo-page${dockOpen ? ' has-dock' : ''}`}>
       <div className="container demo-container">
         <header className="demo-head">
           <Link to="/" className="brand">
@@ -729,41 +813,6 @@ export default function Demo() {
               </div>
             )}
 
-            {stage !== 'listen' && !review && recState === 'idle' && (
-              <div className="mic-row">
-                <button className="mic-cta" type="button" onClick={() => void startRecording()}>
-                  <span className="mic-disc">
-                    <MicGlyph />
-                  </span>
-                  {stage === 'full' ? 'Recite from memory' : 'Recite now'}
-                </button>
-                <p className="tiny muted">
-                  {stage === 'echo'
-                    ? 'Recite the surah aloud. Tap again to stop.'
-                    : 'Recite aloud from memory, then tap to stop.'}
-                </p>
-              </div>
-            )}
-
-            {recording && (
-              <div className="mic-row">
-                <button className="mic-cta mic-cta-live" type="button" onClick={stopRecording}>
-                  <span className="mic-disc">
-                    <span className="stop-square" aria-hidden="true" />
-                  </span>
-                  Stop · {(elapsed / 1000).toFixed(1)}s
-                </button>
-                <p className="tiny muted">
-                  {!follow
-                    ? 'Live highlighting is not available in this browser — your recording is still reviewed when you stop.'
-                    : liveIndex >= 0
-                      ? mask === 'none'
-                        ? 'Following your recitation…'
-                        : 'Following along — the hidden words return as you recite them.'
-                      : 'Reciting… tap stop when you finish.'}
-                </p>
-              </div>
-            )}
 
             {recState === 'reviewing' && (
               <div className="mic-row">
@@ -812,6 +861,70 @@ export default function Demo() {
               </div>
             )}
 
+            {review && ustazLine && (
+              <div className="ustaz ustaz-inline">
+                <span className="ustaz-mark" aria-hidden="true">
+                  أ
+                </span>
+                <div>
+                  <p className="eyebrow">Your ustaz</p>
+                  <p className="ustaz-says">{ustazLine}</p>
+                  <button
+                    className="btn btn-quiet btn-sm"
+                    type="button"
+                    disabled={voiceBusy}
+                    onClick={() => void speak(ustazLine)}
+                  >
+                    {voiceBusy ? 'Speaking…' : 'Hear the ustaz'}
+                  </button>
+                  {voiceFailed && (
+                    <p className="tiny muted">
+                      The voice could not play here. Tap “Hear the ustaz” to try again, or read the
+                      note above.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {review && tajweedCues.length > 0 && (
+              <div className="tajweed-card">
+                <p className="eyebrow">Tajweed review</p>
+                <p className="tiny muted">
+                  A text lesson on the words you just recited — it does not judge how you sounded.
+                </p>
+                <ul className="tajweed-list">
+                  {tajweedCues.map((cue) => (
+                    <li key={`${cue.verseNumber}-${cue.word}-${cue.ruleId}`}>
+                      <div>
+                        <p className="tajweed-rule">
+                          {cue.ruleName}{' '}
+                          <span className="tajweed-arabic" lang="ar" dir="rtl">
+                            {cue.arabicName}
+                          </span>
+                        </p>
+                        <p className="small muted">
+                          <span className="tajweed-word" lang="ar" dir="rtl">
+                            {cue.word}
+                          </span>{' '}
+                          · ayah {cue.verseNumber}
+                        </p>
+                        <p className="tiny">{cue.guidance}</p>
+                      </div>
+                      <button
+                        className="btn btn-quiet btn-sm"
+                        type="button"
+                        disabled={voiceBusy}
+                        onClick={() => void speak(tajweedLessonLine(cue))}
+                      >
+                        Hear it
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             <div className="demo-actions">
               {stage === 'listen' ? (
                 <button
@@ -843,6 +956,40 @@ export default function Demo() {
                 </p>
               )}
             </div>
+          </div>
+        )}
+
+        {dockOpen && (
+          <div className={`demo-mic-dock${recording ? ' live' : ''}`}>
+            <p className="demo-mic-label">
+              {recording
+                ? 'Listening for recitation…'
+                : recState === 'reviewing'
+                  ? 'Reviewing your recitation…'
+                  : stage === 'full'
+                    ? 'Press to recite from memory'
+                    : 'Press to recite'}
+            </p>
+            <button
+              className={`demo-mic${recording ? ' live' : ''}`}
+              type="button"
+              disabled={recState === 'reviewing'}
+              onClick={() => (recording ? stopRecording() : void startRecording())}
+              aria-label={recording ? 'Stop reciting' : 'Start reciting'}
+            >
+              <span className="demo-mic-aura" aria-hidden="true" />
+              <span className="demo-mic-ring" aria-hidden="true" />
+              {recording ? <span className="stop-square" aria-hidden="true" /> : <MicGlyph />}
+            </button>
+            <p className="demo-mic-hint">
+              {recording
+                ? `${(elapsed / 1000).toFixed(1)}s · tap to stop`
+                : recState === 'reviewing'
+                  ? 'This takes a few seconds.'
+                  : !follow
+                    ? 'Live highlighting is not available here, but your recording is still reviewed.'
+                    : 'Tap the circle to start, and again when you finish.'}
+            </p>
           </div>
         )}
 

@@ -229,7 +229,9 @@ catch-all Edge Function in `api/[...path].ts`, which runs that same handler, so
 there is one implementation for both hosts. Anything secret —
 `ELEVENLABS_API_KEY` for the demo review, `SUPABASE_SERVICE_ROLE_KEY`,
 `RESEND_API_KEY` — still has to be set in the project's environment. Without a
-transcription key `/api/review` answers `503 not_configured`.
+transcription key `/api/review` answers `503 not_configured`. The same key
+speaks the ustaz's note and the Tajweed lessons through `/api/ustaz`; without
+it those notes stay written and the buttons say the voice is unavailable.
 
 Vercel accepts at most 4.5 MB in an Edge Function request, so the review upload
 is capped at `MAX_AUDIO_BYTES` (4 MB, in the same `config/public.ts`) and

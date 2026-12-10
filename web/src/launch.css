@@ -468,6 +468,173 @@ h3 {
   border-radius: 3px;
   background: #fff;
 }
+
+/*
+ * The floating recitation control, taken from the prototype: one round button
+ * that shows what it is doing, instead of a pair of start/stop pills inside the
+ * card.
+ */
+.demo-page.has-dock .demo-container {
+  padding-bottom: 9.5rem;
+}
+.demo-mic-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+  padding: 2.4rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, #fffdf9 45%, rgba(255, 253, 249, 0));
+  pointer-events: none;
+  text-align: center;
+}
+.demo-mic-dock > * {
+  pointer-events: auto;
+}
+.demo-mic-label {
+  font-size: 0.7rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.demo-mic-hint {
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+.demo-mic {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 1px solid var(--outline);
+  background: #fff;
+  color: var(--primary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 10px 30px rgba(31, 59, 87, 0.14);
+  transition: transform 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+}
+.demo-mic:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+.demo-mic:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+.demo-mic-aura {
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(169, 135, 63, 0.38), transparent 68%);
+  opacity: 0.5;
+  transition: opacity 0.4s ease;
+}
+.demo-mic-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid var(--primary);
+  opacity: 0;
+}
+.demo-mic.live {
+  border-color: var(--red);
+  color: var(--red);
+}
+.demo-mic.live .demo-mic-aura {
+  opacity: 0.85;
+  animation: mic-aura 1.8s ease-in-out infinite;
+}
+.demo-mic.live .demo-mic-ring {
+  opacity: 1;
+  animation: mic-ping 1.8s ease-out infinite;
+}
+.demo-mic.live .stop-square {
+  background: var(--red);
+}
+@keyframes mic-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+@keyframes mic-aura {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.9;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo-mic.live .demo-mic-aura,
+  .demo-mic.live .demo-mic-ring {
+    animation: none;
+  }
+}
+
+/* The ustaz's answer, and the Tajweed lesson, inside the lesson card. */
+.ustaz-inline {
+  margin-top: 1.2rem;
+}
+.ustaz-inline .btn {
+  margin-top: 0.6rem;
+}
+.tajweed-card {
+  margin-top: 1.2rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--outline);
+  display: grid;
+  gap: 0.5rem;
+  text-align: left;
+}
+.tajweed-list {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.7rem;
+}
+.tajweed-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.8rem;
+  align-items: center;
+  background: var(--gold-wash);
+  border: 1px solid #e6d9bc;
+  border-radius: 14px;
+  padding: 0.7rem 0.9rem;
+}
+.tajweed-rule {
+  font-weight: 600;
+  color: var(--ink);
+}
+.tajweed-arabic {
+  font-family: 'Amiri Quran', var(--display);
+  color: var(--gold);
+  font-weight: 400;
+}
+.tajweed-word {
+  font-family: 'Amiri Quran', var(--display);
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+@media (max-width: 520px) {
+  .tajweed-list li {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+}
 .demo-working {
   display: inline-flex;
   align-items: center;

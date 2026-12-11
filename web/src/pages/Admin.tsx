@@ -65,18 +65,36 @@ const EVENT_NAMES = [
   'waitlist_error',
 ];
 
-const FUNNEL: { label: string; event: string }[] = [
-  { label: 'Visitors', event: 'page_view' },
-  { label: 'Feature introduction viewed', event: 'feature_view' },
-  { label: 'Demo started', event: 'demo_start' },
-  { label: 'Listen completed', event: 'listen_complete' },
-  { label: 'Echo completed', event: 'echo_complete' },
-  { label: 'Recall completed', event: 'recall_complete' },
-  { label: 'Full Recall completed', event: 'full_recall_complete' },
-  { label: 'Demo completed', event: 'demo_complete' },
-  { label: 'Waitlist viewed', event: 'waitlist_view' },
-  { label: 'Waitlist registration successful', event: 'waitlist_success' },
+const FUNNEL: { label: string; event: string; what: string }[] = [
+  { label: 'Visitors', event: 'page_view', what: 'Opened any page of the site.' },
+  { label: 'Saw the features', event: 'feature_view', what: 'Scrolled to the feature section.' },
+  { label: 'Started the demo', event: 'demo_start', what: 'Opened /demo.' },
+  { label: 'Finished Listen', event: 'listen_complete', what: 'Listened to Al-Kawthar.' },
+  { label: 'Finished Echo', event: 'echo_complete', what: 'Recorded a repeat after the audio.' },
+  { label: 'Finished Recall', event: 'recall_complete', what: 'Recited with half the words hidden.' },
+  { label: 'Finished Full Recall', event: 'full_recall_complete', what: 'Recited with the text hidden.' },
+  { label: 'Finished the demo', event: 'demo_complete', what: 'Reached the end of the four steps.' },
+  { label: 'Opened the waitlist', event: 'waitlist_view', what: 'Saw the sign-up form.' },
+  { label: 'Joined the waitlist', event: 'waitlist_success', what: 'Sent a working email address.' },
 ];
+
+/**
+ * What to do about the step people leave at.
+ *
+ * A funnel is only useful if it says which door people are walking out of, so
+ * the biggest drop names the step and suggests one change to test there.
+ */
+const DROP_ADVICE: Record<string, string> = {
+  feature_view: 'Most people never reach the feature tour. Link it from the first screen.',
+  demo_start: 'People read the promise but do not open the demo. Make the demo button the clearest thing on the page.',
+  listen_complete: 'Listen loses people. Check that the recitation audio plays on a phone.',
+  echo_complete: 'Echo loses people. A blocked or missing microphone is the usual cause, so keep “Skip this step” visible.',
+  recall_complete: 'Recall is the hardest step. Hiding fewer words would let more people finish it.',
+  full_recall_complete: 'Full Recall loses people. Offer one ayah at a time instead of the whole surah.',
+  demo_complete: 'People finish the demo but do not join. Ask for less on the form.',
+  waitlist_view: 'The form opens but is not sent. Check the email field and the error message.',
+  waitlist_success: 'Nobody joins from here yet. The invitation after the demo needs to be clearer.',
+};
 
 const DEMO_ORDER = [
   { event: 'demo_start', label: 'Started demo' },
@@ -387,11 +405,26 @@ export default function Admin() {
       const previous = index === 0 ? step.people : funnel[index - 1].people;
       return {
         ...step,
+        previous,
+        lost: Math.max(0, previous - step.people),
         ofVisitors: pct(step.people, base),
         ofPrevious: pct(step.people, previous),
         dropOff: previous ? `${(((previous - step.people) / previous) * 100).toFixed(1)}%` : '0%',
       };
     });
+
+    // The one step that loses the most people is the only part of a funnel that
+    // asks for a change. Everything above it is working; everything below it
+    // cannot grow while it leaks.
+    let biggestDrop: (typeof withRates)[number] | null = null;
+    let biggestDropFrom: string | null = null;
+    for (let index = 1; index < withRates.length; index += 1) {
+      const step = withRates[index];
+      if (!biggestDrop || step.lost > biggestDrop.lost) {
+        biggestDrop = step;
+        biggestDropFrom = withRates[index - 1].label;
+      }
+    }
 
     // Furthest stage per visitor, so leaving points are attributable.
     const stageIndex = new Map(DEMO_ORDER.map((item, index) => [item.event, index]));
@@ -482,6 +515,8 @@ export default function Admin() {
       demoCompletionRate: pct(completions.size, starts.size),
       conversionRate: pct(waitlistSet.size, visitors.size),
       funnel: withRates,
+      biggestDrop,
+      biggestDropFrom,
       stageTimes,
       avgCompletionMs,
       abandoned,
@@ -535,6 +570,10 @@ export default function Admin() {
 
   const maxDaily = Math.max(...metrics.daily.map((day) => day.visitors), 1);
   const seconds = (ms: number | null) => (ms === null ? '—' : `${(ms / 1000).toFixed(1)}s`);
+  const funnelBase = metrics.funnel[0]?.people ?? 0;
+  const per100 = (people: number) => (funnelBase ? Math.round((people / funnelBase) * 100) : 0);
+  const started = metrics.funnel[2]?.people ?? 0;
+  const finished = metrics.funnel[7]?.people ?? 0;
 
   return (
     <section className="admin-page">
@@ -599,15 +638,15 @@ export default function Admin() {
                 { label: 'Total page views', value: metrics.totalPageViews },
                 { label: 'Unique visitors', value: metrics.uniqueVisitors },
                 { label: 'Demo starts', value: metrics.demoStarts },
-                { label: 'Completed demos', value: metrics.demoCompletions },
+                { label: 'Finished the demo', value: metrics.demoCompletions },
                 { label: 'Waitlist registrations', value: metrics.waitlistTotal },
                 {
-                  label: 'Demo completion rate',
+                  label: 'Demo completion',
                   value: metrics.demoCompletionRate,
-                  sub: 'of demo starts',
+                  sub: 'of people who start',
                 },
                 {
-                  label: 'Visitor → waitlist',
+                  label: 'Visitors who joined',
                   value: metrics.conversionRate,
                   sub: 'of unique visitors',
                 },
@@ -625,42 +664,88 @@ export default function Admin() {
             <div className="panel">
               <div className="panel-head">
                 <div>
-                  <h2>Conversion funnel</h2>
+                  <h2>Where visitors go</h2>
                   <p className="small muted">
-                    Distinct visitors at each stage. Drop-off is measured from the stage above.
+                    Each bar is the share of all visitors who reached that step. People only move
+                    down the list, step by step.
                   </p>
                 </div>
               </div>
-              <div className="funnel-table">
-                <div className="funnel-table-head">
-                  <span>Stage</span>
-                  <span>People</span>
-                  <span>Of visitors</span>
-                  <span>Of previous</span>
-                  <span>Dropped</span>
-                </div>
-                {metrics.funnel.map((step) => (
-                  <div className="funnel-table-row" key={step.event}>
-                    <span className="funnel-name">{step.label}</span>
-                    <span>{step.people.toLocaleString()}</span>
-                    <span className="muted">{step.ofVisitors}</span>
-                    <span className="muted">{step.ofPrevious}</span>
-                    <span className={step.dropOff === '0%' ? 'muted' : 'drop'}>{step.dropOff}</span>
-                    <div className="funnel-track">
-                      <span
-                        style={{
-                          width: `${metrics.funnel[0].people ? (step.people / metrics.funnel[0].people) * 100 : 0}%`,
-                        }}
-                      />
-                    </div>
+
+              {funnelBase === 0 ? (
+                <p className="small muted">No visitors in this range yet.</p>
+              ) : (
+                <>
+                  <p className="funnel-lead">
+                    Of every 100 visitors, <strong>{per100(started)}</strong> start the demo and{' '}
+                    <strong>{per100(finished)}</strong> finish it.
+                  </p>
+
+                  <ol className="funnel-simple">
+                    {metrics.funnel.map((step, index) => (
+                      <li
+                        className={`funnel-step${metrics.biggestDrop?.event === step.event ? ' worst' : ''}`}
+                        key={step.event}
+                      >
+                        <div className="funnel-step-head">
+                          <span className="funnel-step-name">
+                            <i aria-hidden="true">{index + 1}</i>
+                            {step.label}
+                          </span>
+                          <span className="funnel-step-people">
+                            {step.people.toLocaleString()}
+                          </span>
+                        </div>
+                        <div className="funnel-step-bar">
+                          <span style={{ width: `${(step.people / funnelBase) * 100}%` }} />
+                        </div>
+                        <div className="funnel-step-meta">
+                          <span>{pct(step.people, funnelBase)} of visitors</span>
+                          {index === 0 ? (
+                            <span className="muted">{step.what}</span>
+                          ) : step.lost > 0 ? (
+                            <span className="drop">
+                              {step.lost.toLocaleString()} stopped after the step before
+                            </span>
+                          ) : (
+                            <span className="muted">nobody stopped here</span>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+
+                  <div className="funnel-callout">
+                    <p className="eyebrow">Biggest drop</p>
+                    {metrics.biggestDrop && metrics.biggestDrop.lost > 0 ? (
+                      <>
+                        <p className="funnel-callout-line">
+                          <strong>{metrics.biggestDrop.lost.toLocaleString()}</strong> people were
+                          lost between “{metrics.biggestDropFrom}” and “{metrics.biggestDrop.label}”.
+                          That is {metrics.biggestDrop.dropOff} of the people who reached the step
+                          before.
+                        </p>
+                        <p className="small muted">
+                          {DROP_ADVICE[metrics.biggestDrop.event] ??
+                            'Compare this step with the one above it before changing anything.'}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="small muted">Nobody dropped off in this range.</p>
+                    )}
                   </div>
-                ))}
-              </div>
+                </>
+              )}
             </div>
 
             <div className="grid grid-2 admin-row">
               <div className="panel">
-                <h2>Demo engagement</h2>
+                <h2>The demo, step by step</h2>
+                <p className="small muted" style={{ marginBottom: '0.8rem' }}>
+                  {metrics.demoStarts === 0
+                    ? 'Nobody has started the demo in this range.'
+                    : `${metrics.demoCompletionRate} of the people who start also finish.`}
+                </p>
                 <div className="kv">
                   <span>Started the demo</span>
                   <span>{metrics.demoStarts.toLocaleString()}</span>
@@ -702,9 +787,10 @@ export default function Admin() {
               </div>
 
               <div className="panel">
-                <h2>Abandonment</h2>
+                <h2>Where people stop</h2>
                 <p className="small muted" style={{ marginBottom: '0.8rem' }}>
-                  Where visitors who started but did not finish were last seen.
+                  People who started the demo but did not finish, grouped by the last step they
+                  reached.
                 </p>
                 {metrics.abandonment.length === 0 ? (
                   <p className="small muted">No abandonment in this range.</p>
@@ -721,11 +807,11 @@ export default function Admin() {
                 )}
                 <hr className="hairline" />
                 <div className="kv">
-                  <span>Waitlist form opened</span>
+                  <span>Opened the waitlist form</span>
                   <span>{metrics.funnel[8]?.people.toLocaleString() ?? 0}</span>
                 </div>
                 <div className="kv">
-                  <span>Registration succeeded</span>
+                  <span>Joined the waitlist</span>
                   <span>{metrics.funnel[9]?.people.toLocaleString() ?? 0}</span>
                 </div>
               </div>

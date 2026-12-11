@@ -198,21 +198,54 @@ function verdictOf(result: ReviewResponse | null): 'strong' | 'review' | 'uneval
  * The review knows which words were not heard; it does not know why. So the
  * note points at the words, and asks for one slow repeat, instead of grading
  * the recitation.
+ *
+ * A real teacher does not say the same sentence every time. Each part of the
+ * note is chosen from a short list by the attempt number, so two attempts in a
+ * row never sound identical, while the same attempt always reads the same way.
+ * The same list is reused for every visitor: no model writes these words, so
+ * the advice cannot drift away from what the review actually found.
  */
-function ustazNote(result: ReviewResponse): string {
-  if (result.unevaluable) {
-    return 'I could not hear that clearly enough to follow. Move somewhere quieter, hold the phone closer, and try again.';
-  }
+const USTAZ_UNCLEAR = [
+  'I could not hear that clearly enough to follow. Move somewhere quieter, hold the phone closer, and try again.',
+  'That was too faint for me to follow. Come a little closer to the microphone and say the surah again.',
+  'I missed most of that. Find a quiet place, hold the phone near your mouth, and recite once more.',
+  'That was hard to hear. Please try again in a quieter room, and a little slower.',
+  'The recording was unclear at the start. Check the microphone is not covered, then try again.',
+];
+
+const USTAZ_COMPLETE = [
+  'Masha Allah. Every word of Al-Kawthar was heard. Barakallahu feek — keep it close in your prayers.',
+  'Masha Allah, every word reached me. Carry this surah into your prayers this week.',
+  'That was complete, masha Allah. Recite it once more in salah and it will stay with you.',
+  'All of it was heard. Well done — now let the words settle by praying with them.',
+  'Clear and complete, masha Allah. Come back tomorrow and it will be easier still.',
+];
+
+const USTAZ_OPENERS = ['Good effort.', 'Close.', 'Nearly there.', 'Well tried.', 'Keep going.'];
+const USTAZ_CLOSERS = [
+  'Say each word slowly before you join them.',
+  'Read it once slowly, then at your normal pace.',
+  'Do not rush the endings; give every letter its sound.',
+  'One ayah at a time is enough today.',
+  'A slow second attempt is worth more than a fast one.',
+];
+
+function ustazNote(result: ReviewResponse, attempt: number): string {
+  const pick = (lines: readonly string[], offset = 0): string =>
+    lines[(attempt + offset) % lines.length];
+
+  if (result.unevaluable) return pick(USTAZ_UNCLEAR);
+
   const missed = result.words.filter((w) => w.verdict === 'not-heard');
   const weak = result.words.filter((w) => w.verdict === 'unclear');
-  if (missed.length === 0 && weak.length === 0) {
-    return 'Masha Allah. Every word of Al-Kawthar was heard. Barakallahu feek — keep it close in your prayers.';
-  }
-  const named = (missed.length ? missed : weak)
-    .slice(0, 3)
-    .map((w) => `${w.expected} in ayah ${w.ayah}`)
-    .join('; ');
-  return `Good effort. Listen again to ${named}. Say each word slowly, then repeat the ayah.`;
+  if (missed.length === 0 && weak.length === 0) return pick(USTAZ_COMPLETE);
+
+  const targets = (missed.length ? missed : weak).slice(0, 3);
+  const named = targets.map((w) => `${w.expected} in ayah ${w.ayah}`).join('; ');
+  const target = missed.length
+    ? `Listen again to ${named}.`
+    : `Those words were not clear: ${named}.`;
+  return `${pick(USTAZ_OPENERS)} ${target} ${pick(USTAZ_CLOSERS, 2)}`;
 }
 
 function MicGlyph() {
@@ -276,6 +309,17 @@ export default function Demo() {
   const liveRef = useRef<SpeechRecognitionLike | null>(null);
   const ayahRefs = useRef<Record<number, HTMLDivElement | null>>({});
   /**
+   * How far through the passage the recogniser has already been followed.
+   *
+   * It must outlive one recognition session: Chrome ends the session at a
+   * pause, and the next one starts its transcript again at the first word. A
+   * cursor that reset with it would search for early words and never reach the
+   * ayah being recited, which is why the highlight used to stop following.
+   */
+  const cursorRef = useRef(0);
+  /** Counts reviewed attempts, so the ustaz does not repeat one sentence. */
+  const attemptRef = useRef(0);
+  /**
    * Identifies the microphone request in flight.
    *
    * A request can outlive the stage that asked for it: leave Echo while the
@@ -322,15 +366,14 @@ export default function Demo() {
   }, [stage]);
 
   /**
-   * The ayah the recogniser has just moved into.
+   * The ayah the visitor is reciting now.
    *
-   * `liveIndex` is the last word heard, so the ayah being recited starts at the
-   * next word. The page scrolls to it, which keeps a visitor's place as they
-   * recite without them reaching for the screen.
+   * `liveIndex` is the last word heard, and the highlight marks that same word,
+   * so the page scrolls to the ayah that holds it.
    */
   const liveAyah = useMemo(() => {
     if (liveIndex < 0 || words.length === 0) return null;
-    return words[Math.min(liveIndex + 1, words.length - 1)]?.ayah ?? null;
+    return words[Math.min(liveIndex, words.length - 1)]?.ayah ?? null;
   }, [liveIndex, words]);
 
   useEffect(() => {
@@ -352,25 +395,25 @@ export default function Demo() {
   }
 
   /**
-   * How far into the passage the recited words reach.
+   * How far into the passage the latest heard words reach.
    *
-   * It scans forward from where it last was, because a recogniser repeats and
-   * drops words freely; skipping up to a few expected words keeps a missed word
-   * from stalling the highlight for the rest of the surah.
-   *
-   * An exact token beats a near miss anywhere in the same window, so the
-   * spelling tolerance below can never pull the highlight onto a later word
-   * when the word actually recited is sitting there.
+   * The cursor lives across recognition sessions, so a transcript that starts
+   * again at the first word still carries the highlight forward instead of
+   * stalling on what was already recited. The window looks one word back, so a
+   * repeated word does not count twice, and a few words ahead, so one dropped or
+   * misheard word does not freeze the highlight for the rest of the surah. An
+   * exact token beats a near miss anywhere in that window.
    */
-  function furthestMatch(heard: string[]): number {
-    let cursor = 0;
+  function advanceLive(heard: string[]): number {
+    let cursor = cursorRef.current;
     let reached = -1;
     for (const token of heard) {
       if (!token) continue;
-      const limit = Math.min(wordKeys.length, cursor + 8);
+      const from = Math.max(0, cursor - 1);
+      const limit = Math.min(wordKeys.length, cursor + 7);
       let exact = -1;
       let near = -1;
-      for (let i = cursor; i < limit; i += 1) {
+      for (let i = from; i < limit; i += 1) {
         if (wordKeys[i] === token) {
           exact = i;
           break;
@@ -380,9 +423,10 @@ export default function Demo() {
       const hit = exact >= 0 ? exact : near;
       if (hit >= 0) {
         cursor = hit + 1;
-        reached = hit;
+        reached = Math.max(reached, hit);
       }
     }
+    cursorRef.current = cursor;
     return reached;
   }
 
@@ -413,8 +457,8 @@ export default function Demo() {
         for (let i = 0; i < event.results.length; i += 1) {
           heard.push(...tokenize(event.results[i]?.[0]?.transcript ?? ''));
         }
-        const reached = furthestMatch(heard);
-        if (reached >= 0) setLiveIndex((current) => Math.max(current, reached));
+        const reached = advanceLive(heard);
+        if (reached >= 0) setLiveIndex(reached);
       };
       recognition.onerror = (event) => {
         // `no-speech` is a normal pause, not a failure: the session ends and
@@ -508,7 +552,8 @@ export default function Demo() {
       setReview(payload);
       setRecState('idle');
       // The teacher answers the attempt straight away, as in the prototype.
-      const note = ustazNote(payload);
+      const note = ustazNote(payload, attemptRef.current);
+      attemptRef.current += 1;
       setUstazLine(note);
       void speak(note);
       track('review_ok', {
@@ -590,6 +635,7 @@ export default function Demo() {
     setNotice(null);
     setReview(null);
     setLiveIndex(-1);
+    cursorRef.current = 0;
     stopAudio();
 
     const ticket = micRequestRef.current + 1;
@@ -751,14 +797,17 @@ export default function Demo() {
                         const verdictWord = verdictByIndex.get(word.index);
                         const masked =
                           mask === 'all' || (mask === 'half' && word.index % 2 === 1);
+                        // `liveIndex` is the last word the recogniser heard, so
+                        // that word is the one being recited now.
                         const read = recording && word.index <= liveIndex;
-                        const current = recording && word.index === liveIndex + 1;
+                        const current = recording && word.index === liveIndex;
+                        const next = recording && word.index === liveIndex + 1;
 
                         if (masked && !revealed && !read) {
                           return (
                             <span
                               key={word.index}
-                              className={`word-blank${current ? ' live-next' : ''}`}
+                              className={`word-blank${next ? ' live-next' : ''}`}
                               style={{
                                 minWidth: `${Math.max(2, Math.min(7, word.text.length * 0.42))}ch`,
                               }}
@@ -947,13 +996,26 @@ export default function Demo() {
                       : 'Finish the demo'}
                 </button>
               ) : (
-                <p className="tiny muted">
-                  {stage === 'echo'
-                    ? 'Step 2 of 4 · Echo'
-                    : stage === 'recall'
-                      ? 'Step 3 of 4 · Recall'
-                      : 'Step 4 of 4 · Full Recall'}
-                </p>
+                <div className="demo-actions-quiet">
+                  <p className="tiny muted">
+                    {stage === 'echo'
+                      ? 'Step 2 of 4 · Echo'
+                      : stage === 'recall'
+                        ? 'Step 3 of 4 · Recall'
+                        : 'Step 4 of 4 · Full Recall'}
+                  </p>
+                  {/* A visitor who cannot record — no microphone, a quiet room,
+                      a blocked permission — must still be able to finish. This
+                      is the difference between leaving the demo and completing
+                      it, so it is always available and never hidden. */}
+                  <button
+                    className="btn btn-quiet btn-sm"
+                    type="button"
+                    onClick={() => finishStage('unavailable')}
+                  >
+                    Skip this step
+                  </button>
+                </div>
               )}
             </div>
           </div>

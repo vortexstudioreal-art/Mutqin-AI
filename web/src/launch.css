@@ -1101,6 +1101,11 @@ h3 {
   font-size: 0.9rem;
   margin: 0.25rem 0 0.35rem;
 }
+.demo-actions-review {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 .demo-actions-quiet {
   display: flex;
   align-items: center;
@@ -1116,4 +1121,68 @@ h3 {
   .funnel-step-meta .drop {
     text-align: left;
   }
+}
+
+/* Memmu walks the visitor through the four demo steps. */
+.memmu-guide {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+  margin: 0 0 0.9rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--outline);
+  border-radius: 14px;
+  background: var(--cream);
+}
+.memmu-guide-face {
+  flex: none;
+  border-radius: 10px;
+}
+.memmu-guide-body {
+  flex: 1 1 auto;
+  display: grid;
+  gap: 0.2rem;
+}
+.memmu-guide-name {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.memmu-guide-line {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+.memmu-guide-hide {
+  flex: none;
+  padding: 0.2rem;
+  border: 0;
+  background: none;
+  color: var(--ink-faint);
+  font-size: 0.78rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.memmu-guide-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--outline);
+  border-radius: 999px;
+  background: var(--cream);
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.funnel-more {
+  margin-top: 1rem;
+}
+.funnel-more summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.funnel-simple-all {
+  margin-top: 0.8rem;
 }

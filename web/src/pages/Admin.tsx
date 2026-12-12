@@ -572,8 +572,15 @@ export default function Admin() {
   const seconds = (ms: number | null) => (ms === null ? '—' : `${(ms / 1000).toFixed(1)}s`);
   const funnelBase = metrics.funnel[0]?.people ?? 0;
   const per100 = (people: number) => (funnelBase ? Math.round((people / funnelBase) * 100) : 0);
-  const started = metrics.funnel[2]?.people ?? 0;
-  const finished = metrics.funnel[7]?.people ?? 0;
+  // Four big steps only. The ten recorded events live behind "Show every step",
+  // because a reader cannot hold ten numbers in their head at once.
+  const summarySteps = [0, 2, 7, 9]
+    .map((index) => metrics.funnel[index])
+    .filter((step): step is (typeof metrics.funnel)[number] => Boolean(step))
+    .map((step, index, list) => ({
+      ...step,
+      stoppedBefore: index === 0 ? 0 : Math.max(0, list[index - 1].people - step.people),
+    }));
 
   return (
     <section className="admin-page">
@@ -677,38 +684,35 @@ export default function Admin() {
               ) : (
                 <>
                   <p className="funnel-lead">
-                    Of every 100 visitors, <strong>{per100(started)}</strong> start the demo and{' '}
-                    <strong>{per100(finished)}</strong> finish it.
+                    Imagine <strong>100</strong> people open the site. The bars show how many reach
+                    each big step.
                   </p>
 
                   <ol className="funnel-simple">
-                    {metrics.funnel.map((step, index) => (
+                    {summarySteps.map((step) => (
                       <li
                         className={`funnel-step${metrics.biggestDrop?.event === step.event ? ' worst' : ''}`}
                         key={step.event}
                       >
                         <div className="funnel-step-head">
-                          <span className="funnel-step-name">
-                            <i aria-hidden="true">{index + 1}</i>
-                            {step.label}
-                          </span>
+                          <span className="funnel-step-name">{step.label}</span>
                           <span className="funnel-step-people">
-                            {step.people.toLocaleString()}
+                            {per100(step.people)} of 100
                           </span>
                         </div>
                         <div className="funnel-step-bar">
                           <span style={{ width: `${(step.people / funnelBase) * 100}%` }} />
                         </div>
                         <div className="funnel-step-meta">
-                          <span>{pct(step.people, funnelBase)} of visitors</span>
-                          {index === 0 ? (
-                            <span className="muted">{step.what}</span>
-                          ) : step.lost > 0 ? (
+                          <span>{step.people.toLocaleString()} people</span>
+                          {step.stoppedBefore > 0 ? (
                             <span className="drop">
-                              {step.lost.toLocaleString()} stopped after the step before
+                              {step.stoppedBefore.toLocaleString()} did not get here
                             </span>
                           ) : (
-                            <span className="muted">nobody stopped here</span>
+                            <span className="muted">
+                              {step.event === 'page_view' ? 'everyone starts here' : 'everyone arrived'}
+                            </span>
                           )}
                         </div>
                       </li>
@@ -716,14 +720,12 @@ export default function Admin() {
                   </ol>
 
                   <div className="funnel-callout">
-                    <p className="eyebrow">Biggest drop</p>
+                    <p className="eyebrow">Where to look first</p>
                     {metrics.biggestDrop && metrics.biggestDrop.lost > 0 ? (
                       <>
                         <p className="funnel-callout-line">
                           <strong>{metrics.biggestDrop.lost.toLocaleString()}</strong> people were
                           lost between “{metrics.biggestDropFrom}” and “{metrics.biggestDrop.label}”.
-                          That is {metrics.biggestDrop.dropOff} of the people who reached the step
-                          before.
                         </p>
                         <p className="small muted">
                           {DROP_ADVICE[metrics.biggestDrop.event] ??
@@ -734,6 +736,40 @@ export default function Admin() {
                       <p className="small muted">Nobody dropped off in this range.</p>
                     )}
                   </div>
+
+                  <details className="funnel-more">
+                    <summary>Show every step</summary>
+                    <ol className="funnel-simple funnel-simple-all">
+                      {metrics.funnel.map((step, index) => (
+                        <li className="funnel-step" key={step.event}>
+                          <div className="funnel-step-head">
+                            <span className="funnel-step-name">
+                              <i aria-hidden="true">{index + 1}</i>
+                              {step.label}
+                            </span>
+                            <span className="funnel-step-people">
+                              {step.people.toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="funnel-step-bar">
+                            <span style={{ width: `${(step.people / funnelBase) * 100}%` }} />
+                          </div>
+                          <div className="funnel-step-meta">
+                            <span>{pct(step.people, funnelBase)} of visitors</span>
+                            {index === 0 ? (
+                              <span className="muted">{step.what}</span>
+                            ) : step.lost > 0 ? (
+                              <span className="drop">
+                                {step.lost.toLocaleString()} stopped after the step before
+                              </span>
+                            ) : (
+                              <span className="muted">nobody stopped here</span>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
                 </>
               )}
             </div>

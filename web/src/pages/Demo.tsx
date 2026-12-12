@@ -81,6 +81,29 @@ const STAGE_INDEX: Record<Stage, number> = {
   complete: 4,
 };
 
+/**
+ * What Memmu says at each step.
+ *
+ * The mascot already greets the visitor on the home page, so the demo keeps the
+ * same voice: one short line naming the step, and one line saying what to press.
+ * It never replaces the ustaz note; it only explains the exercise.
+ */
+const MEMU_LINES: Record<Stage, string> = {
+  listen: 'Assalamu alaykum, I am Memmu. I will stay with you for all four steps. First, listen to the surah.',
+  echo: 'Now say it back to me. I follow your voice, word by word, on the page.',
+  recall: 'Some words are hidden now. Say the ayah and the words come back as you read.',
+  full: 'Last step: say it from memory. Take your time. I wait until you stop.',
+  complete: 'You finished all four steps. Well done.',
+};
+
+const MEMU_HINTS: Record<Stage, string> = {
+  listen: 'Tap “Play Al-Kawthar” and listen to the three ayat.',
+  echo: 'Tap the round button to record. Tap it again when you finish.',
+  recall: 'The hidden words appear as you recite them. Say the whole ayah, not one word at a time.',
+  full: 'There is no text to copy. If a word is missed, the ustaz will name it after the review.',
+  complete: '',
+};
+
 const STAGE_EVENT: Partial<Record<Stage, string>> = {
   listen: 'listen_complete',
   echo: 'echo_complete',
@@ -297,6 +320,8 @@ export default function Demo() {
   const [ustazLine, setUstazLine] = useState<string | null>(null);
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [voiceFailed, setVoiceFailed] = useState(false);
+  /** Memmu's step guide stays open until the visitor hides it. */
+  const [guideOpen, setGuideOpen] = useState(true);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -713,6 +738,29 @@ export default function Demo() {
     else if (stage === 'full') setStage('complete');
   }
 
+  /**
+   * Recite the same step again after a review.
+   *
+   * The review replaces the microphone, so without this a visitor could only
+   * try a step a second time by finishing the whole demo. Starting the
+   * recording from the same click keeps the microphone prompt tied to the
+   * visitor's gesture.
+   */
+  function retryStep() {
+    micRequestRef.current += 1;
+    setReview(null);
+    setUstazLine(null);
+    setVoiceFailed(false);
+    setNotice(null);
+    setRecState('idle');
+    setElapsed(0);
+    setLiveIndex(-1);
+    cursorRef.current = 0;
+    voiceRef.current?.pause();
+    voiceRef.current = null;
+    void startRecording();
+  }
+
   function restart() {
     micRequestRef.current += 1;
     setStage('listen');
@@ -774,6 +822,43 @@ export default function Demo() {
             </li>
           ))}
         </ol>
+
+        {stage !== 'complete' && (
+          <div className="memmu-guide">
+            {guideOpen ? (
+              <>
+                <img className="memmu-guide-face" src="/brand/memmu.png" alt="" width={36} height={36} />
+                <div className="memmu-guide-body">
+                  <p className="memmu-guide-name">
+                    Memmu
+                    <span className="tiny muted">
+                      {' '}
+                      · step {stageIndex + 1} of 4
+                    </span>
+                  </p>
+                  <p className="memmu-guide-line">{MEMU_LINES[stage]}</p>
+                  <p className="tiny muted">{MEMU_HINTS[stage]}</p>
+                </div>
+                <button
+                  className="memmu-guide-hide"
+                  type="button"
+                  onClick={() => setGuideOpen(false)}
+                >
+                  Hide
+                </button>
+              </>
+            ) : (
+              <button
+                className="memmu-guide-open"
+                type="button"
+                onClick={() => setGuideOpen(true)}
+              >
+                <img src="/brand/memmu.png" alt="" width={22} height={22} />
+                Ask Memmu what to do
+              </button>
+            )}
+          </div>
+        )}
 
         {stage !== 'complete' && (
           <div className="demo-card">
@@ -974,7 +1059,7 @@ export default function Demo() {
               </div>
             )}
 
-            <div className="demo-actions">
+            <div className={`demo-actions${review ? ' demo-actions-review' : ''}`}>
               {stage === 'listen' ? (
                 <button
                   className="btn btn-primary"
@@ -984,17 +1069,24 @@ export default function Demo() {
                   Continue to Echo
                 </button>
               ) : review || notice ? (
-                <button
-                  className="btn btn-primary"
-                  type="button"
-                  onClick={() => finishStage('ok')}
-                >
-                  {stage === 'echo'
-                    ? 'Continue to Recall'
-                    : stage === 'recall'
-                      ? 'Continue to Full Recall'
-                      : 'Finish the demo'}
-                </button>
+                <>
+                  <button
+                    className="btn btn-primary"
+                    type="button"
+                    onClick={() => finishStage('ok')}
+                  >
+                    {stage === 'echo'
+                      ? 'Continue to Recall'
+                      : stage === 'recall'
+                        ? 'Continue to Full Recall'
+                        : 'Finish the demo'}
+                  </button>
+                  {review && (
+                    <button className="btn btn-quiet" type="button" onClick={retryStep}>
+                      Try this step again
+                    </button>
+                  )}
+                </>
               ) : (
                 <div className="demo-actions-quiet">
                   <p className="tiny muted">
